@@ -91,6 +91,7 @@ class TapAccessibilityService : AccessibilityService() {
         onFinished: (success: Boolean, message: String) -> Unit
     ): Boolean {
         if (sequenceRunning || points.isEmpty() || width <= 0 || height <= 0) return false
+        if (points.any { !it.xRatio.isFinite() || !it.yRatio.isFinite() || it.xRatio !in 0f..1f || it.yRatio !in 0f..1f || !it.aspectRatio.isFinite() || it.aspectRatio <= 0f }) return false
 
         val currentAspect = width.toFloat() / height.toFloat()
         if (points.any { abs(it.aspectRatio - currentAspect) > MAX_ASPECT_DELTA }) {
@@ -124,26 +125,31 @@ class TapAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
 
-        val accepted = dispatchGesture(
-            gesture,
-            object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
-                    if (!sequenceRunning || token != sequenceToken) return
-                    sequenceIndex += 1
-                    handler.postDelayed({ dispatchNext(token) }, INTER_TAP_DELAY_MS)
-                }
-
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    if (sequenceRunning && token == sequenceToken) {
-                        finishSequence(false, "Tap ${sequenceIndex + 1} was cancelled")
+        try {
+            val accepted = dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (!sequenceRunning || token != sequenceToken) return
+                        sequenceIndex += 1
+                        handler.postDelayed({ dispatchNext(token) }, INTER_TAP_DELAY_MS)
                     }
-                }
-            },
-            handler
-        )
 
-        if (!accepted && sequenceRunning && token == sequenceToken) {
-            finishSequence(false, "Android rejected tap ${sequenceIndex + 1}")
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (sequenceRunning && token == sequenceToken) {
+                            finishSequence(false, "Tap ${sequenceIndex + 1} was cancelled")
+                        }
+                    }
+                },
+                handler
+            )
+            if (!accepted && sequenceRunning && token == sequenceToken) {
+                finishSequence(false, "Android rejected tap ${sequenceIndex + 1}")
+            }
+        } catch (error: Exception) {
+            if (sequenceRunning && token == sequenceToken) {
+                finishSequence(false, "Gesture error: ${error.javaClass.simpleName}")
+            }
         }
     }
 
