@@ -6,9 +6,9 @@ HHT Mobile combines an on-screen HHT control panel, a dedicated income OCR crop,
 
 ## Included
 
-- Bilingual (English/Russian) onboarding and control screens.
-- Permission setup for overlay display, battery restrictions, notifications, screen capture, and optional tap automation.
-- Floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, and one Quit HHT action.
+- Bilingual (English/Russian) one-time onboarding and control screens.
+- Permission setup for overlay display, battery restrictions, notifications, and optional tap automation. Screen capture permission is requested when starting capture, not during onboarding.
+- Floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, ordered endpoint smoke-test sequence, and one Quit HHT action.
 - Adaptive screen capture through Android MediaProjection.
 - On-device ML Kit Text Recognition with the model bundled in the APK.
 - Income OCR uses a dedicated crop around the `Доход` row in the upper-right game HUD. It no longer scans arbitrary number ratios from the entire screen.
@@ -31,7 +31,7 @@ The endpoint map is saved locally on the phone in app-private `SharedPreferences
 
 A legacy anonymous list of up to three saved points is migrated in its original order to Shop, Hammer, and Claim reward. The new Exit endpoint is left unconfigured until the user calibrates it.
 
-Each endpoint can be tested individually. The app deliberately does **not** run the complete cycle yet: testing a single endpoint avoids pressing Claim reward before the reward screen is actually open.
+Each endpoint can be tested individually. The **Test cycle** button runs a guarded one-tap sequence in the order Shop → Hammer (once) → Exit → Claim reward, after confirmation. This is only an endpoint smoke test, not the OCR-controlled repeated hammer loop or a screen-transition-aware automation cycle. Run it only from the Owner Selection event screen, and expect the reward button to be tapped at the end.
 
 **Exit (ESC) is a coordinate endpoint on Android** because the game displays an on-screen button. It belongs between income completion and Claim reward. Android system Back remains a separate OS navigation action and is not tapped by HHT. All four endpoints can be tested individually; the complete automatic cycle remains disabled until its screen transitions and OCR conditions are implemented.
 
@@ -63,7 +63,7 @@ OCR reads only the cropped row and returns the first valid `current / target` pa
 
 - Minimum Android version: Android 8.0 (API 26), required for `TYPE_APPLICATION_OVERLAY`.
 - The user must explicitly allow HHT to display over other apps.
-- The user must approve each screen-capture session through the Android system prompt. HHT does not retain or reuse a MediaProjection token.
+- The user must approve each screen-capture session through the Android system prompt when capture is started. HHT does not retain or reuse a MediaProjection token. Screen capture is not part of onboarding because it is required on each start anyway.
 - Screen capture runs in a foreground service with the `mediaProjection` service type.
 - The service registers `MediaProjection.Callback` and releases its virtual display and image reader when capture stops.
 - The user must separately enable HHT Tap Control in Accessibility settings before taps can be sent.

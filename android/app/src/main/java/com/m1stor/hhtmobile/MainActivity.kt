@@ -54,7 +54,7 @@ class MainActivity : Activity() {
     private fun renderSetup() {
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(18),dp(20),dp(24)); setBackgroundColor(Color.rgb(12,17,26)) }
         header(root,s("SETUP","НАСТРОЙКА"))
-        text(root,s("Set up the permissions HHT needs. You can revisit this page from the dashboard.","Настрой необходимые разрешения. Этот экран можно повторно открыть из меню."),13,"#B8C5D3",8)
+        text(root,s("Complete this one-time setup. It will not be shown again after you continue.","Пройди эту первоначальную настройку. После продолжения она больше не появится."),13,"#B8C5D3",8)
         permissionCard(root,s("Display over other apps","Поверх других приложений"),s("Required for the floating HHT panel.","Нужно для плавающего окна HHT."),Settings.canDrawOverlays(this),s("Open settings","Открыть настройки")) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
         }
@@ -66,7 +66,6 @@ class MainActivity : Activity() {
         permissionCard(root,s("Notifications","Уведомления"),s("Show the ongoing capture status. Recommended on Android 13+.","Показывать состояние захвата. Рекомендуется на Android 13+."),Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED,s("Allow notifications","Разрешить уведомления")) {
             if(Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
         }
-        permissionCard(root,s("Screen capture","Захват экрана"),s("Android asks for consent each time a session starts.","Android запрашивает разрешение при каждом запуске захвата."),false,s("Requested on start","Запрашивается при запуске")) { requestCapture() }
         val tapAccessEnabled = TapAccessibilityService.isEnabled(this)
         permissionCard(
             root,
@@ -112,8 +111,8 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
         root.addView(button(s("Exit HHT","Выйти из HHT"),false){exitApp()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
         text(root,s("SETTINGS","НАСТРОЙКИ"),11,"#58D6CF",22,true)
-        root.addView(button(s("Permissions & setup","Разрешения и настройка"),false){prefs.edit().putBoolean("setup_seen",false).apply();renderSetup()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
-        text(root,s("Income OCR and three named Owner Selection endpoints. Test each endpoint separately.","OCR дохода и три именованные точки «Подборки владельца». Каждую точку можно проверить отдельно."),11,"#8E9BAA",14)
+        
+        text(root,s("Income OCR and four named Owner Selection endpoints. Test individual points or run the ordered tap sequence.","OCR дохода и четыре точки «Подборки владельца». Проверяй точки по отдельности или запускай последовательность нажатий."),11,"#8E9BAA",14)
         setScreenContent()
     }
 
