@@ -534,38 +534,57 @@ class OverlayService : Service() {
     }
 
     private fun testEndpointSequence() {
-        val points = TapEndpoint.required.mapNotNull { TapPointStore.load(this)[it] }
-        if (points.size != TapEndpoint.required.size) {
-            tapStatus?.text = t("Configure all endpoints first", "Сначала настрой все точки")
-            openPointEditor()
+        if (TapAccessibilityService.isRunning()) {
+            tapStatus?.text = t("A tap sequence is already running", "Последовательность уже выполняется")
             return
         }
-        if (!TapAccessibilityService.isEnabled(this) || !TapAccessibilityService.isConnected()) {
-            tapStatus?.text = t("Enable and connect HHT Tap Control first", "Сначала включи и подключи HHT Tap Control")
-            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
-            return
-        }
-        val display = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealMetrics(display)
-        if (points.any { abs(it.aspectRatio - display.widthPixels.toFloat()/display.heightPixels) > 0.12f }) {
-            tapStatus?.text = t("Screen orientation changed. Re-add the endpoints.", "Ориентация изменилась. Добавь точки заново.")
-            return
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle(t("Test endpoint sequence", "Проверка последовательности"))
-            .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
-            .setNegativeButton(t("Cancel", "Отмена"), null)
-            .setPositiveButton(t("Run", "Запустить")) { _, _ ->
-                collapse()
-                moveBubbleAwayFrom(points)
-                val started = TapAccessibilityService.runPoints(points, display.widthPixels, display.heightPixels) { success, _ ->
-                    publishTapState(false, if(success) t("Endpoint sequence completed", "Последовательность выполнена") else t("Sequence cancelled", "Последовательность отменена"))
+        try {
+            val savedPoints = TapPointStore.load(this)
+            val points = TapEndpoint.required.map { endpoint ->
+                savedPoints[endpoint] ?: run {
+                    tapStatus?.text = t("Configure all endpoints first", "Сначала настрой все точки")
+                    openPointEditor()
+                    return
                 }
-                if (started) publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
-                else { panel(); tapStatus?.text = t("Could not start sequence", "Не удалось запустить последовательность") }
             }
-            .show()
+            if (!TapAccessibilityService.isEnabled(this) || !TapAccessibilityService.isConnected()) {
+                tapStatus?.text = t("Enable and connect HHT Tap Control first", "Сначала включи и подключи HHT Tap Control")
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+                return
+            }
+            val display = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(display)
+            val aspect = display.widthPixels.toFloat() / display.heightPixels.toFloat()
+            if (points.any { abs(it.aspectRatio - aspect) > 0.12f }) {
+                tapStatus?.text = t("Screen orientation changed. Re-add the endpoints.", "Ориентация изменилась. Добавь точки заново.")
+                return
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle(t("Test endpoint sequence", "Проверка последовательности"))
+                .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
+                .setNegativeButton(t("Cancel", "Отмена"), null)
+                .setPositiveButton(t("Run", "Запустить")) { _, _ ->
+                    try {
+                        collapse()
+                        moveBubbleAwayFrom(points)
+                        val started = TapAccessibilityService.runPoints(points, display.widthPixels, display.heightPixels) { success, message ->
+                            publishTapState(false, if(success) t("Endpoint sequence completed", "Последовательность выполнена") else t("Sequence failed: $message", "Последовательность не выполнена: $message"))
+                        }
+                        if (started) publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
+                        else {
+                            panel()
+                            tapStatus?.text = t("Could not start sequence. Check Accessibility service and retry.", "Не удалось запустить последовательность. Проверь службу специальных возможностей и повтори.")
+                        }
+                    } catch (error: Exception) {
+                        try { panel(); tapStatus?.text = t("Sequence error: ${error.javaClass.simpleName}", "Ошибка последовательности: ${error.javaClass.simpleName}") } catch (_: Exception) { }
+                        publishTapState(false, t("Sequence error: ${error.javaClass.simpleName}", "Ошибка последовательности: ${error.javaClass.simpleName}"))
+                    }
+                }
+                .show()
+        } catch (error: Exception) {
+            tapStatus?.text = t("Test setup error: ${error.javaClass.simpleName}", "Ошибка подготовки теста: ${error.javaClass.simpleName}")
+        }
     }
 
     private fun testSelectedEndpoint() {
