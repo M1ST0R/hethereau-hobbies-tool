@@ -594,75 +594,87 @@ class OverlayService : Service() {
     }
 
     private fun testSelectedEndpoint() {
-        val point = TapPointStore.load(this)[selectedEndpoint]
-        if (point == null) {
-            tapStatus?.text = t(
-                "Configure ${selectedEndpoint.label(true)} first",
-                "Сначала настрой точку «${selectedEndpoint.label(false)}»"
-            )
-            openPointEditor()
-            return
-        }
-
-        if (!TapAccessibilityService.isEnabled(this)) {
-            tapStatus?.text = t(
-                "Enable HHT Tap Control in Accessibility settings",
-                "Включи HHT Tap Control в настройках специальных возможностей"
-            )
-            try {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) { }
-            return
-        }
-        if (!TapAccessibilityService.isConnected()) {
-            tapStatus?.text = t(
-                "HHT Tap Control is enabled but not connected. Reopen HHT or re-enable the service.",
-                "HHT Tap Control включён, но не подключён. Перезапусти HHT или повторно включи службу."
-            )
-            return
-        }
-
-        val display = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealMetrics(display)
-        val currentAspect = display.widthPixels.toFloat() / display.heightPixels.toFloat()
-        if (abs(point.aspectRatio - currentAspect) > 0.12f) {
-            tapStatus?.text = t(
-                "Screen orientation changed. Re-add this endpoint.",
-                "Ориентация экрана изменилась. Добавь эту точку заново."
-            )
-            return
-        }
-
-        // Test only the selected endpoint. The complete workflow is deliberately
-        // not runnable until all transitions and OCR states are implemented.
-        collapse()
-        moveBubbleAwayFrom(listOf(point))
-        val started = TapAccessibilityService.runPoints(
-            listOf(point),
-            display.widthPixels,
-            display.heightPixels
-        ) { success, _ ->
-            val message = if (success) {
-                t("Test tap completed: ${selectedEndpoint.label(true)}", "Тестовое нажатие выполнено: ${selectedEndpoint.label(false)}")
-            } else {
-                t("Test tap was cancelled", "Тестовое нажатие отменено")
+        val endpoint = selectedEndpoint
+        try {
+            val point = TapPointStore.load(this)[endpoint]
+            if (point == null) {
+                tapStatus?.text = t(
+                    "Configure ${endpoint.label(true)} first",
+                    "Сначала настрой точку «${endpoint.label(false)}»"
+                )
+                openPointEditor()
+                return
             }
-            publishTapState(false, message)
-        }
 
-        if (!started) {
-            panel()
-            tapStatus?.text = t(
-                "HHT Tap Control could not start the test tap.",
-                "Не удалось выполнить тестовое нажатие."
-            )
-            return
+            if (!TapAccessibilityService.isEnabled(this)) {
+                tapStatus?.text = t(
+                    "Enable HHT Tap Control in Accessibility settings",
+                    "Включи HHT Tap Control в настройках специальных возможностей"
+                )
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { }
+                return
+            }
+            if (!TapAccessibilityService.isConnected()) {
+                tapStatus?.text = t(
+                    "HHT Tap Control is enabled but not connected. Reopen HHT or re-enable the service.",
+                    "HHT Tap Control включён, но не подключён. Перезапусти HHT или повторно включи службу."
+                )
+                return
+            }
+
+            val display = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(display)
+            val currentAspect = display.widthPixels.toFloat() / display.heightPixels.toFloat()
+            if (abs(point.aspectRatio - currentAspect) > 0.12f) {
+                tapStatus?.text = t(
+                    "Screen orientation changed. Re-add this endpoint.",
+                    "Ориентация экрана изменилась. Добавь эту точку заново."
+                )
+                return
+            }
+
+            try {
+                collapse()
+                moveBubbleAwayFrom(listOf(point))
+                val started = TapAccessibilityService.runPoints(
+                    listOf(point),
+                    display.widthPixels,
+                    display.heightPixels
+                ) { success, message ->
+                    val result = if (success) {
+                        t("Test tap completed: ${endpoint.label(true)}", "Тестовое нажатие выполнено: ${endpoint.label(false)}")
+                    } else {
+                        t("Test tap failed: $message", "Тестовое нажатие не выполнено: $message")
+                    }
+                    publishTapState(false, result)
+                }
+
+                if (!started) {
+                    panel()
+                    tapStatus?.text = t(
+                        "HHT Tap Control could not start the test tap.",
+                        "Не удалось выполнить тестовое нажатие."
+                    )
+                    publishTapState(false, t("Test tap could not start", "Не удалось запустить тест"))
+                    return
+                }
+                publishTapState(
+                    true,
+                    t("Testing ${endpoint.label(true)}…", "Проверяю точку «${endpoint.label(false)}»…")
+                )
+            } catch (error: Exception) {
+                try {
+                    panel()
+                    tapStatus?.text = t("Tap test error: ${error.javaClass.simpleName}", "Ошибка теста: ${error.javaClass.simpleName}")
+                } catch (_: Exception) { }
+                publishTapState(false, t("Tap test error: ${error.javaClass.simpleName}", "Ошибка теста: ${error.javaClass.simpleName}"))
+            }
+        } catch (error: Exception) {
+            try { tapStatus?.text = t("Test setup error: ${error.javaClass.simpleName}", "Ошибка подготовки теста: ${error.javaClass.simpleName}") } catch (_: Exception) { }
         }
-        publishTapState(
-            true,
-            t("Testing ${selectedEndpoint.label(true)}…", "Проверяю точку «${selectedEndpoint.label(false)}»…")
-        )
     }
 
     private fun moveBubbleAwayFrom(points: List<TapPoint>) {
