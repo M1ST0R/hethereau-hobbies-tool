@@ -581,7 +581,13 @@ class OverlayService : Service() {
                         publishTapState(false, t("Sequence error: ${error.javaClass.simpleName}", "Ошибка последовательности: ${error.javaClass.simpleName}"))
                     }
                 }
-                .show()
+                .create()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            try {
+                dialog.show()
+            } catch (error: Exception) {
+                tapStatus?.text = t("Could not show test confirmation: ${error.javaClass.simpleName}", "Не удалось показать подтверждение теста: ${error.javaClass.simpleName}")
+            }         .show()
         } catch (error: Exception) {
             tapStatus?.text = t("Test setup error: ${error.javaClass.simpleName}", "Ошибка подготовки теста: ${error.javaClass.simpleName}")
         }
