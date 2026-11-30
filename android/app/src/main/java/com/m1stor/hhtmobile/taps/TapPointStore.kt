@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /**
  * Named coordinates used by the Owner Selection flow.
- * ESC/BACK is a keyboard/navigation action, not a coordinate endpoint.
+ * The visible in-game Exit/ESC button is a coordinate endpoint. Android system Back remains separate.
  */
 enum class TapEndpoint(
     val id: String,
@@ -16,10 +16,11 @@ enum class TapEndpoint(
 ) {
     SHOP("shop", "Магазин", "Open shop", "1"),
     HAMMER("hammer", "Молоток", "Hammer", "2"),
-    CLAIM("claim", "Получить", "Claim reward", "3");
+    EXIT("exit", "Выход (ESC)", "Exit button", "3"),
+    CLAIM("claim", "Получить", "Claim reward", "4");
 
     companion object {
-        val required: List<TapEndpoint> = listOf(SHOP, HAMMER, CLAIM)
+        val required: List<TapEndpoint> = listOf(SHOP, HAMMER, EXIT, CLAIM)
 
         fun fromId(id: String): TapEndpoint? =
             values().firstOrNull { it.id == id }
@@ -53,12 +54,18 @@ object TapPointStore {
         return try {
             val json = JSONArray(raw)
             val points = linkedMapOf<TapEndpoint, TapPoint>()
+            // Older anonymous profiles used the order Shop, Hammer, Claim.
+            // Keep that mapping when adding the new Exit endpoint.
+            val legacyOrder = listOf(TapEndpoint.SHOP, TapEndpoint.HAMMER, TapEndpoint.CLAIM)
+            var legacyIndex = 0
             for (index in 0 until json.length()) {
                 val item = json.optJSONObject(index) ?: continue
                 val endpointId = item.optString("endpoint", "")
-                val endpoint = TapEndpoint.fromId(endpointId)
-                    ?: TapEndpoint.required.getOrNull(index)
-                    ?: continue
+                val endpoint = if (endpointId.isBlank()) {
+                    legacyOrder.getOrNull(legacyIndex++)
+                } else {
+                    TapEndpoint.fromId(endpointId)
+                } ?: continue
                 val x = item.optDouble("x", Double.NaN).toFloat()
                 val y = item.optDouble("y", Double.NaN).toFloat()
                 val aspect = item.optDouble("aspect", Double.NaN).toFloat()

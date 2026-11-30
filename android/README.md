@@ -20,17 +20,20 @@ The Android configuration now has three named endpoints, matching the existing d
 
 1. **Shop** — `Магазин`, the button near the bottom of the event screen
 2. **Hammer** — `Молоток`, the repeated income action inside the shop
-3. **Claim reward** — `Получить`, the reward-screen button
+3. **Exit (ESC)** — the visible in-game exit/back button on the phone
+4. **Claim reward** — `Получить`, the reward-screen button
 
 The desktop reference positions are relative to a 1600×900 game client: Shop (1435, 838), Hammer (65, 383), Claim reward (968, 699). They are reference points only; Android stores separately calibrated normalized coordinates for the current screen.
 
 The point editor asks the user to select an action and then tap its matching game button. It shows a marker for each saved endpoint. The lower game area is available for calibration; the editor uses the currently visible navigation-bar inset rather than excluding a fixed bottom strip. `Undo` restores the previous endpoint map, `Clear` removes all endpoints, and `Done` saves the configuration.
 
-A legacy anonymous list of up to three saved points is migrated in its old order to Shop, Hammer, and Claim reward.
+The endpoint map is saved locally on the phone in app-private `SharedPreferences` storage and survives app restarts. Coordinates are normalized to the screen and checked against the saved aspect ratio; changing orientation or aspect ratio requires recalibration.
+
+A legacy anonymous list of up to three saved points is migrated in its original order to Shop, Hammer, and Claim reward. The new Exit endpoint is left unconfigured until the user calibrates it.
 
 Each endpoint can be tested individually. The app deliberately does **not** run the complete cycle yet: testing a single endpoint avoids pressing Claim reward before the reward screen is actually open.
 
-**Escape/Back is not a coordinate endpoint.** It is a separate navigation action that belongs between income completion and the reward screen. It will be added to the workflow controller after the three coordinates are validated.
+**Exit (ESC) is a coordinate endpoint on Android** because the game displays an on-screen button. It belongs between income completion and Claim reward. Android system Back remains a separate OS navigation action and is not tapped by HHT. All four endpoints can be tested individually; the complete automatic cycle remains disabled until its screen transitions and OCR conditions are implemented.
 
 ## Tap automation and privacy
 

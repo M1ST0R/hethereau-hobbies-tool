@@ -220,7 +220,7 @@ class OverlayService : Service() {
             ?: TapEndpoint.SHOP
         label(
             card,
-            t("ACTION ENDPOINTS · ${savedPoints.size}/3", "ТОЧКИ ДЕЙСТВИЙ · ${savedPoints.size}/3"),
+            t("ACTION ENDPOINTS · ${savedPoints.size}/${TapEndpoint.required.size}", "ТОЧКИ ДЕЙСТВИЙ · ${savedPoints.size}/${TapEndpoint.required.size}"),
             10,
             "#6F879D",
             top = 12,
@@ -275,12 +275,12 @@ class OverlayService : Service() {
             val names = missing.joinToString(", ") { it.label(!ru) }
             return t("Configure: $names", "Не заданы: $names")
         }
-        return t("All 3 endpoints configured · test them individually", "Все 3 точки заданы · проверь каждую отдельно")
+        return t("All ${TapEndpoint.required.size} endpoints configured · test them individually", "Все ${TapEndpoint.required.size} точки заданы · проверь каждую отдельно")
     }
 
     private fun updateTapControls() {
         val points = TapPointStore.load(this)
-        pointsButton?.text = t("Endpoints (${points.size}/3)", "Точки (${points.size}/3)")
+        pointsButton?.text = t("Endpoints (${points.size}/${TapEndpoint.required.size})", "Точки (${points.size}/${TapEndpoint.required.size})")
         testEndpointButton?.text = t(
             "Test: ${selectedEndpoint.label(true)}",
             "Тест: ${selectedEndpoint.label(false)}"
@@ -484,8 +484,8 @@ class OverlayService : Service() {
             "${endpoint.shortLabel}: ${if (points.containsKey(endpoint)) "✓" else "—"}"
         }
         view.text = t(
-            "Configured ${points.size}/3  ·  $summary",
-            "Настроено ${points.size}/3  ·  $summary"
+            "Configured ${points.size}/${TapEndpoint.required.size}  ·  $summary",
+            "Настроено ${points.size}/${TapEndpoint.required.size}  ·  $summary"
         )
     }
 
