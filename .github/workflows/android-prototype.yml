@@ -42,12 +42,12 @@ jobs:
           gradle-version: "9.6.0"
 
       - name: Prepare stable debug signing key
-        if: ${{ secrets.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
         env:
           HHT_DEBUG_KEYSTORE_BASE64: ${{ secrets.HHT_DEBUG_KEYSTORE_BASE64 }}
           HHT_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.HHT_DEBUG_KEYSTORE_PASSWORD }}
           HHT_DEBUG_KEY_ALIAS: ${{ secrets.HHT_DEBUG_KEY_ALIAS }}
           HHT_DEBUG_KEY_PASSWORD: ${{ secrets.HHT_DEBUG_KEY_PASSWORD }}
+        if: ${{ env.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
         run: |
           echo "$HHT_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hht-debug-update.keystore"
           echo "HHT_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/hht-debug-update.keystore" >> "$GITHUB_ENV"
