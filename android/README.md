@@ -1,45 +1,72 @@
 # HHT Mobile — Android prototype
 
-> Experimental branch: `android/mobile-overlay-prototype`. This is a read-only MVP scaffold, not a release APK.
+> Experimental branch: `android/mobile-overlay-prototype`. The Android companion is a prototype and is not yet a release build.
 
-HHT Mobile is a separate Android companion for the Hethereau Hobbies Tool. The first milestone is deliberately limited to a floating HHT panel, explicit screen-capture consent, and on-device OCR.
+HHT Mobile combines an on-screen HHT control panel, a dedicated income OCR crop, and named tap endpoints for Neverness to Everness.
 
-## Included in this prototype
+## Included
 
 - Bilingual (English/Russian) onboarding and control screens.
-- Permission setup cards for overlay, battery optimization, notifications, and screen capture.
-- First-run setup followed by a control center with an explicit HHT ON/OFF switch and a separate per-module enable/disable control.
-- Floating panel with Start/Scan, pause/resume, stop, collapse and one **Quit HHT** action. The chevron only collapses the panel. Stop retains the last OCR readout; Start requests fresh Android screen-capture consent.
-- Launcher icon uses the original HHT app artwork from `assets/app_icon.png`.
+- Permission setup for overlay display, battery restrictions, notifications, screen capture, and optional tap automation.
+- Floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, and one Quit HHT action.
+- Adaptive screen capture through Android MediaProjection.
+- On-device ML Kit Text Recognition with the model bundled in the APK.
+- Income OCR uses a dedicated crop around the `Доход` row in the upper-right game HUD. It no longer scans arbitrary number ratios from the entire screen.
+- The income crop is based on the six supplied 2244×1008 screenshots and uses normalized screen coordinates, then enlarges the cropped row before recognition.
 
-- Draggable floating bubble and compact expanded panel.
-- Screen capture through Android MediaProjection.
-- ML Kit Text Recognition with the model bundled in the APK, so the recognizer does not need to download its model at first launch.
-- Extraction of visible `current/maximum` number pairs from OCR text, displayed on separate lines for readability.
-- Pause, resume, request-an-extra-scan, and stop controls.
-- Frame throttling and a single in-flight OCR task. Stale frames are discarded rather than queued.
+## Owner Selection tap endpoints
 
-## Not implemented yet
+The Android configuration now has three named endpoints, matching the existing desktop HHT Owner Selection flow:
 
-- Automated game taps or gestures.
-- Separate classification of energy vs. income.
-- Mobile-game counter coordinates and resolution calibration.
-- Level profiles, reward claiming, or the Windows HHT automation engine.
+1. **Shop** — `Магазин`, the button near the bottom of the event screen
+2. **Hammer** — `Молоток`, the repeated income action inside the shop
+3. **Claim reward** — `Получить`, the reward-screen button
 
-The NTE mobile layout may differ from the desktop layout. The prototype therefore reports generic ratios instead of guessing which number is energy or income. The next implementation step is to collect a few real mobile screenshots, calibrate two small OCR regions, and validate the readings on-device. The scan output currently reports ratio-like text it can find; it does not classify or crop counters into energy/income regions yet.
+The desktop reference positions are relative to a 1600×900 game client: Shop (1435, 838), Hammer (65, 383), Claim reward (968, 699). They are reference points only; Android stores separately calibrated normalized coordinates for the current screen.
 
-## Permissions and Android behavior
+The point editor asks the user to select an action and then tap its matching game button. It shows a marker for each saved endpoint. The lower game area is available for calibration; the editor uses the currently visible navigation-bar inset rather than excluding a fixed bottom strip. `Undo` restores the previous endpoint map, `Clear` removes all endpoints, and `Done` saves the configuration.
+
+A legacy anonymous list of up to three saved points is migrated in its old order to Shop, Hammer, and Claim reward.
+
+Each endpoint can be tested individually. The app deliberately does **not** run the complete cycle yet: testing a single endpoint avoids pressing Claim reward before the reward screen is actually open.
+
+**Escape/Back is not a coordinate endpoint.** It is a separate navigation action that belongs between income completion and the reward screen. It will be added to the workflow controller after the three coordinates are validated.
+
+## Tap automation and privacy
+
+Tap execution requires the user to enable **HHT Tap Control** manually in Android Accessibility settings. Android does not allow HHT to enable this access silently.
+
+The service uses Android's `AccessibilityService.dispatchGesture()` API to send a tap at a saved coordinate. Its configuration sets `canPerformGestures=true` and `canRetrieveWindowContent=false`: it can perform the gesture requested by the user, but it does not inspect the game's accessibility tree or read other apps' UI text.
+
+## Energy and income scan lifecycle
+
+The existing desktop HHT flow reads **energy only in the event menu with the `Начать` button**. It confirms the value against two captures, keeps that value while the Owner Selection challenge is active, and scans energy again after the reward flow returns to the event menu. It does not interpret the same HUD region as energy while the challenge itself is on screen.
+
+Android does not yet implement this energy state lifecycle. The next step, after the three tap endpoints have been calibrated, is to add a separate event-menu energy crop and state tracking:
+
+- scan and confirm energy before entering the mini-game;
+- keep the confirmed value while inside the mini-game and through the reward transition;
+- scan energy again only after returning to the event menu.
+
+The desktop reference energy rectangle is `(1235, 8, 245, 65)` relative to a 1600×900 client. This is not yet a calibrated Android crop; it must be checked against a screenshot of the Android event menu with the `Начать` button visible.
+
+## OCR calibration notes
+
+The supplied screenshots show the income row at approximately 74.0–93.6% of screen width and 8.9–17.4% of screen height. The crop is calibrated for that HUD layout. If the game changes its interface, aspect ratio, or HUD placement, the crop may need recalibration.
+
+OCR reads only the cropped row and returns the first valid `current / target` pair. If it cannot find a valid pair, the overlay reports the recognized text from that crop rather than mixing ratios from other parts of the screen.
+
+## Permissions and Android behaviour
 
 - Minimum Android version: Android 8.0 (API 26), required for `TYPE_APPLICATION_OVERLAY`.
-- The user must explicitly allow HHT Mobile to display over other apps.
-- The user must approve each screen-capture session through the Android system prompt. The app does not retain or reuse a MediaProjection token.
+- The user must explicitly allow HHT to display over other apps.
+- The user must approve each screen-capture session through the Android system prompt. HHT does not retain or reuse a MediaProjection token.
 - Screen capture runs in a foreground service with the `mediaProjection` service type.
 - The service registers `MediaProjection.Callback` and releases its virtual display and image reader when capture stops.
-- For cleaner OCR, choose the game app/window in the Android screen-capture prompt when that option is offered. If the user selects the entire display, the overlay may also appear in the captured image.
-
-The Android dashboard and floating panel reserve the status/navigation-bar safe insets. The floating panel is clamped to this area when moved or expanded.
-
-The current prototype does not request Accessibility access and does not simulate taps. Accessibility is marked optional/not used in setup. It can be considered later, after OCR regions and game-state logic are validated. Play Protect or other Android installation verification is controlled by the operating system; HHT does not attempt to bypass it.
+- The user must separately enable HHT Tap Control in Accessibility settings before taps can be sent.
+- The floating HHT panel and point editor reserve visible system-bar insets; hidden navigation bars do not create an artificial no-tap area at the bottom of the game.
+- If the user selects the entire display in the Android capture prompt, the overlay may also appear in the captured image. Select the game app/window when Android offers that option.
+- Play Protect or other Android installation verification is controlled by the operating system; HHT does not attempt to bypass it.
 
 ## Build
 
@@ -64,11 +91,3 @@ app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The branch includes an Android GitHub Actions workflow that builds this debug APK and uploads it as an artifact. This repository snapshot does not yet include a Gradle wrapper.
-
-## Suggested next milestones
-
-1. Validate overlay permissions and projection lifecycle on a physical Android device.
-2. Capture screenshots from the actual mobile game and calibrate the income/energy regions.
-3. Measure OCR latency on the target phone and tune the frame interval.
-4. Add an explicit, user-enabled AccessibilityService only if real automation is still needed.
-5. Add profiles, settings, logs, and a proper HHT visual asset after the capture/OCR loop is reliable.

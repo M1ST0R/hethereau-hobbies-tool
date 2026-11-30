@@ -1,0 +1,94 @@
+package com.m1stor.hhtmobile.taps
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Named coordinates used by the Owner Selection flow.
+ * ESC/BACK is a keyboard/navigation action, not a coordinate endpoint.
+ */
+enum class TapEndpoint(
+    val id: String,
+    val labelRu: String,
+    val labelEn: String,
+    val shortLabel: String
+) {
+    SHOP("shop", "Магазин", "Open shop", "1"),
+    HAMMER("hammer", "Молоток", "Hammer", "2"),
+    CLAIM("claim", "Получить", "Claim reward", "3");
+
+    companion object {
+        val required: List<TapEndpoint> = listOf(SHOP, HAMMER, CLAIM)
+
+        fun fromId(id: String): TapEndpoint? =
+            values().firstOrNull { it.id == id }
+    }
+
+    fun label(english: Boolean): String = if (english) labelEn else labelRu
+}
+
+data class TapPoint(
+    val endpoint: TapEndpoint,
+    val xRatio: Float,
+    val yRatio: Float,
+    val aspectRatio: Float
+)
+
+object TapPointStore {
+    private const val PREFS_NAME = "hht_mobile"
+    private const val KEY_POINTS = "tap_points_json"
+
+    /**
+     * Load the named endpoint map.
+     *
+     * Older builds stored an anonymous ordered list. Migrate its first three
+     * entries in the established HHT order: Shop, Hammer, Claim reward.
+     */
+    fun load(context: Context): Map<TapEndpoint, TapPoint> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_POINTS, null)
+            ?: return emptyMap()
+
+        return try {
+            val json = JSONArray(raw)
+            val points = linkedMapOf<TapEndpoint, TapPoint>()
+            for (index in 0 until json.length()) {
+                val item = json.optJSONObject(index) ?: continue
+                val endpointId = item.optString("endpoint", "")
+                val endpoint = TapEndpoint.fromId(endpointId)
+                    ?: TapEndpoint.required.getOrNull(index)
+                    ?: continue
+                val x = item.optDouble("x", Double.NaN).toFloat()
+                val y = item.optDouble("y", Double.NaN).toFloat()
+                val aspect = item.optDouble("aspect", Double.NaN).toFloat()
+                if (x.isFinite() && y.isFinite() && aspect.isFinite() &&
+                    x in 0f..1f && y in 0f..1f && aspect > 0f
+                ) {
+                    points[endpoint] = TapPoint(endpoint, x, y, aspect)
+                }
+            }
+            points
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun save(context: Context, points: Map<TapEndpoint, TapPoint>) {
+        val json = JSONArray()
+        TapEndpoint.required.forEach { endpoint ->
+            val point = points[endpoint] ?: return@forEach
+            json.put(
+                JSONObject()
+                    .put("endpoint", endpoint.id)
+                    .put("x", point.xRatio.toDouble())
+                    .put("y", point.yRatio.toDouble())
+                    .put("aspect", point.aspectRatio.toDouble())
+            )
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_POINTS, json.toString())
+            .apply()
+    }
+}
