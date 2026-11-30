@@ -59,6 +59,21 @@ jobs:
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Verify APK uses the persistent update certificate
+        if: ${{ env.HHT_DEBUG_KEYSTORE_PATH != '' }}
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          EXPECTED=$(keytool -exportcert -alias "$HHT_DEBUG_KEY_ALIAS" -keystore "$HHT_DEBUG_KEYSTORE_PATH" -storepass "$HHT_DEBUG_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')
+          ACTUAL=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2}' | tr -d ':')
+          EXPECTED=$(echo "$EXPECTED" | tr '[:upper:]' '[:lower:]')
+          ACTUAL=$(echo "$ACTUAL" | tr '[:upper:]' '[:lower:]')
+          if [ -z "$ACTUAL" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "APK signing certificate does not match the persistent update key."
+            exit 1
+          fi
+          echo "Verified: APK is signed with the persistent update certificate."
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
