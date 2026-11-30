@@ -16,7 +16,7 @@ HHT Mobile combines an on-screen HHT control panel, a dedicated income OCR crop,
 
 ## Owner Selection tap endpoints
 
-The Android configuration now has three named endpoints, matching the existing desktop HHT Owner Selection flow:
+The Android configuration now has four named endpoints, matching the Owner Selection flow:
 
 1. **Shop** — `Магазин`, the button near the bottom of the event screen
 2. **Hammer** — `Молоток`, the repeated income action inside the shop
