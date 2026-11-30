@@ -560,7 +560,7 @@ class OverlayService : Service() {
                 tapStatus?.text = t("Screen orientation changed. Re-add the endpoints.", "Ориентация изменилась. Добавь точки заново.")
                 return
             }
-            android.app.AlertDialog.Builder(this)
+            val dialog = android.app.AlertDialog.Builder(this)
                 .setTitle(t("Test endpoint sequence", "Проверка последовательности"))
                 .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
                 .setNegativeButton(t("Cancel", "Отмена"), null)
