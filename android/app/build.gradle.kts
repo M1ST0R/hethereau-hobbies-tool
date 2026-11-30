@@ -19,10 +19,25 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        create("devUpdate") {
+            val keystorePath = System.getenv("HHT_DEBUG_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("HHT_DEBUG_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HHT_DEBUG_KEY_ALIAS")
+                keyPassword = System.getenv("HHT_DEBUG_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            if (!System.getenv("HHT_DEBUG_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("devUpdate")
+            }
         }
         release {
             isMinifyEnabled = false

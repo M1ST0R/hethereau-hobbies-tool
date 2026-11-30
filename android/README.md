@@ -94,3 +94,17 @@ app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The branch includes an Android GitHub Actions workflow that builds this debug APK and uploads it as an artifact. This repository snapshot does not yet include a Gradle wrapper.
+
+
+## Updating development APKs without uninstalling
+
+Debug builds use the application ID `com.m1stor.hhtmobile.debug`. Android allows an update only when the package ID and signing certificate match. GitHub-hosted runners generate a temporary default debug key, so builds signed with that fallback may not update each other.
+
+To make CI debug APKs update-installable, configure these repository Actions secrets (Settings → Secrets and variables → Actions):
+
+- `HHT_DEBUG_KEYSTORE_BASE64`: base64 contents of the dedicated development keystore file provided separately
+- `HHT_DEBUG_KEYSTORE_PASSWORD`: keystore password
+- `HHT_DEBUG_KEY_ALIAS`: `hht-debug`
+- `HHT_DEBUG_KEY_PASSWORD`: key password
+
+Once the secrets are configured, CI signs all debug APKs with the same certificate. Keep this key private and do not use it to sign production releases. Pull-request builds without secrets use the default runner key and are not guaranteed to be update-compatible.
