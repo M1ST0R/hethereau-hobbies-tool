@@ -26,12 +26,13 @@ class MainActivity : Activity() {
     private var lang = "en"
     private val prefs by lazy { getSharedPreferences("hht_mobile", MODE_PRIVATE) }
     private lateinit var root: LinearLayout
+    private var setupVisible = false
     private companion object { const val REQUEST_CAPTURE = 4102; const val REQUEST_NOTIFICATIONS = 4103 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lang=prefs.getString("lang","en") ?: "en"
-        if(prefs.getBoolean("setup_seen",false)) renderHome() else renderSetup()
+        if(setupVisible) renderSetup() else renderHome()
         handleCaptureRequest(intent)
     }
 
@@ -47,11 +48,12 @@ class MainActivity : Activity() {
             window.decorView.post { requestCapture() }
         }
     }
-    override fun onResume() { super.onResume(); if(::root.isInitialized && !isFinishing && prefs.getBoolean("setup_seen",false)) renderHome() }
+    override fun onResume() { super.onResume(); if(::root.isInitialized && !isFinishing) { if(prefs.getBoolean("setup_seen",false)) renderHome() else if(setupVisible) renderSetup() } }
     private fun s(en:String,ru:String)=if(lang=="ru")ru else en
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 
     private fun renderSetup() {
+        setupVisible = true
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(18),dp(20),dp(24)); setBackgroundColor(Color.rgb(12,17,26)) }
         header(root,s("SETUP","НАСТРОЙКА"))
         text(root,s("Complete this one-time setup. It will not be shown again after you continue.","Пройди эту первоначальную настройку. После продолжения она больше не появится."),13,"#B8C5D3",8)
@@ -88,6 +90,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderHome() {
+        setupVisible = false
         root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(18),dp(20),dp(24));setBackgroundColor(Color.rgb(12,17,26))}
         header(root,s("ASSISTANT","ПОМОЩНИК"))
         text(root,s("Floating controls and OCR status","Плавающее управление и статус OCR"),13,"#9EADBF",6)
