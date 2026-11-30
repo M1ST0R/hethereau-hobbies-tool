@@ -107,4 +107,4 @@ To make CI debug APKs update-installable, configure these repository Actions sec
 - `HHT_DEBUG_KEY_ALIAS`: `hht-debug`
 - `HHT_DEBUG_KEY_PASSWORD`: key password
 
-Once the secrets are configured, CI signs all debug APKs with the same certificate. Keep this key private and do not use it to sign production releases. Pull-request builds without secrets use the default runner key and are not guaranteed to be update-compatible.
+Once the secrets are configured, CI signs all debug APKs with the same certificate. Keep this key private and do not use it to sign production releases. Pull-request builds without secrets use the default runner key and are not guaranteed to be update-compatible. If an APK signed with the runner's temporary key is already installed, Android requires a **one-time uninstall** to switch certificates. Install the first APK signed with the persistent key after that; subsequent CI APKs should update in place. CI now verifies the APK certificate against the configured keystore.
