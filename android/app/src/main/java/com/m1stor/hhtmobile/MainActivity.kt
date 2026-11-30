@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             window.decorView.post { requestCapture() }
         }
     }
-    override fun onResume() { super.onResume(); if(::root.isInitialized && !isFinishing) { if(prefs.getBoolean("setup_seen",false)) renderHome() else renderSetup() } }
+    override fun onResume() { super.onResume(); if(::root.isInitialized && !isFinishing && prefs.getBoolean("setup_seen",false)) renderHome() }
     private fun s(en:String,ru:String)=if(lang=="ru")ru else en
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
 
     private fun startAssistant() {
         if(!prefs.getBoolean("owner_module_enabled",true)){Toast.makeText(this,s("Enable the module first.","Сначала включи модуль."),Toast.LENGTH_SHORT).show();return}
-        if(!Settings.canDrawOverlays(this)){Toast.makeText(this,s("Enable overlay permission first","Сначала разреши отображение поверх приложений"),Toast.LENGTH_LONG).show();renderSetup();return}
+        if(!Settings.canDrawOverlays(this)){Toast.makeText(this,s("Overlay permission is required. Open system settings to enable it; setup will not be reopened.","Нужно разрешение поверх приложений. Открой системные настройки; первоначальная настройка больше не открывается."),Toast.LENGTH_LONG).show();try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) } catch(_:Exception) {}; return}
         startService(Intent(this,OverlayService::class.java));requestCapture()
     }
     private fun stopAssistant(){
@@ -193,7 +193,7 @@ class MainActivity : Activity() {
         parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
     }
     private fun moduleCard(parent:LinearLayout,title:String,desc:String,status:String){val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(14));background=surface()};text(card,title,16,"#FFFFFF",0,true);text(card,desc,12,"#9EADBF",6);text(card,status,11,"#58D6CF",10,true);parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})}
-    private fun header(parent:LinearLayout,label:String){val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};row.addView(TextView(this@MainActivity).apply{text="HHT MOBILE";textSize=23f;setTextColor(Color.WHITE);typeface=android.graphics.Typeface.create("sans-serif-black",0)},LinearLayout.LayoutParams(0,-2,1f));row.addView(button(if(lang=="en")"RU" else "EN",false){lang=if(lang=="en")"ru" else "en";prefs.edit().putString("lang",lang).apply();renderSetup()});parent.addView(row);text(parent,label,11,"#58D6CF",12,true)}
+    private fun header(parent:LinearLayout,label:String){val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};row.addView(TextView(this@MainActivity).apply{text="HHT MOBILE";textSize=23f;setTextColor(Color.WHITE);typeface=android.graphics.Typeface.create("sans-serif-black",0)},LinearLayout.LayoutParams(0,-2,1f));row.addView(button(if(lang=="en")"RU" else "EN",false){lang=if(lang=="en")"ru" else "en";prefs.edit().putString("lang",lang).apply();if(prefs.getBoolean("setup_seen",false)) renderHome() else renderSetup()});parent.addView(row);text(parent,label,11,"#58D6CF",12,true)}
     private fun text(parent:LinearLayout,value:String,size:Int,color:String,top:Int=0,bold:Boolean=false){parent.addView(TextView(this).apply{text=value;textSize=size.toFloat();setTextColor(Color.parseColor(color));if(bold)typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(-1,-2).apply{if(top>0)topMargin=dp(top)})}
     private fun surface()=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(21,29,41));cornerRadius=dp(16).toFloat();setStroke(dp(1),Color.rgb(39,51,67))}
     private fun button(label:String,primary:Boolean,action:()->Unit)=Button(this).apply{text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE);background=android.graphics.drawable.GradientDrawable().apply{setColor(if(primary)Color.rgb(26,154,151)else Color.rgb(35,47,63));cornerRadius=dp(12).toFloat()};setOnClickListener{action()}}
