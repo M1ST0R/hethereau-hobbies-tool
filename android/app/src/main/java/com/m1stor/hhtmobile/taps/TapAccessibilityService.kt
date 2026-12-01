@@ -132,12 +132,6 @@ class TapAccessibilityService : AccessibilityService() {
         val y = (point.yRatio * screenHeight).roundToInt().coerceIn(0, screenHeight - 1)
         lastDispatchedX = x
         lastDispatchedY = y
-        sendBroadcast(
-            Intent(AppActions.ACTION_TAP_DEBUG_POSITION)
-                .setPackage(packageName)
-                .putExtra(AppActions.EXTRA_TAP_DEBUG_X, x)
-                .putExtra(AppActions.EXTRA_TAP_DEBUG_Y, y)
-        )
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
         val stroke = GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
@@ -148,6 +142,12 @@ class TapAccessibilityService : AccessibilityService() {
                 object : GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
                         if (!sequenceRunning || token != sequenceToken) return
+                        sendBroadcast(
+                            Intent(AppActions.ACTION_TAP_DEBUG_POSITION)
+                                .setPackage(packageName)
+                                .putExtra(AppActions.EXTRA_TAP_DEBUG_X, x)
+                                .putExtra(AppActions.EXTRA_TAP_DEBUG_Y, y)
+                        )
                         sequenceIndex += 1
                         handler.postDelayed({ dispatchNext(token) }, INTER_TAP_DELAY_MS)
                     }
