@@ -39,17 +39,29 @@ data class TapPoint(
 object TapPointStore {
     private const val PREFS_NAME = "hht_mobile"
     private const val KEY_POINTS = "tap_points_json"
+    private const val KEY_COORDINATE_VERSION = "tap_coordinate_version"
+    private const val COORDINATE_VERSION = 2
 
     /**
-     * Load the named endpoint map.
+     * Load the named endpoint map. A coordinate-version change invalidates
+     * prior calibrations because their window-origin conversion may be wrong.
      *
      * Older builds stored an anonymous ordered list. Migrate its first three
      * entries in the established HHT order: Shop, Hammer, Claim reward.
      */
     fun load(context: Context): Map<TapEndpoint, TapPoint> {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_POINTS, null)
-            ?: return emptyMap()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getInt(KEY_COORDINATE_VERSION, 0) != COORDINATE_VERSION) {
+            // Previous builds could add the overlay window origin to a tap
+            // coordinate. Do not execute potentially shifted saved endpoints.
+            prefs.edit()
+                .remove(KEY_POINTS)
+                .putInt(KEY_COORDINATE_VERSION, COORDINATE_VERSION)
+                .apply()
+            return emptyMap()
+        }
+
+        val raw = prefs.getString(KEY_POINTS, null) ?: return emptyMap()
 
         return try {
             val json = JSONArray(raw)
@@ -95,6 +107,7 @@ object TapPointStore {
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
+            .putInt(KEY_COORDINATE_VERSION, COORDINATE_VERSION)
             .putString(KEY_POINTS, json.toString())
             .apply()
     }
