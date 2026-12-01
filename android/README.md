@@ -27,7 +27,7 @@ The desktop reference positions are relative to a 1600×900 game client: Shop (1
 
 The point editor asks the user to select an action and then tap its matching game button. It shows a marker for each saved endpoint. The lower game area is available for calibration; the editor uses the currently visible navigation-bar inset rather than excluding a fixed bottom strip. `Undo` restores the previous endpoint map, `Clear` removes all endpoints, and `Done` saves the configuration.
 
-The endpoint map is saved locally on the phone in app-private `SharedPreferences` storage and survives app restarts. Coordinates are normalized to the screen and checked against the saved aspect ratio; changing orientation or aspect ratio requires recalibration.
+The endpoint map is saved locally on the phone in app-private `SharedPreferences` storage and survives app restarts. Coordinates are normalized to the screen and checked against the saved aspect ratio; changing orientation or aspect ratio requires recalibration. The coordinate capture now uses absolute display coordinates (`rawX` / `rawY`). The first launch after this coordinate fix clears older calibrations once, because their saved positions may already contain an offset; configure all four endpoints again before testing taps.
 
 A legacy anonymous list of up to three saved points is migrated in its original order to Shop, Hammer, and Claim reward. The new Exit endpoint is left unconfigured until the user calibrates it.
 
