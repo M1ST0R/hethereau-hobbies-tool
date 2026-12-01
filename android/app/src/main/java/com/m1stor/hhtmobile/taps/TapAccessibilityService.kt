@@ -14,8 +14,8 @@ import kotlin.math.roundToInt
 
 class TapAccessibilityService : AccessibilityService() {
     companion object {
-        private const val TAP_DURATION_MS = 70L
-        private const val INTER_TAP_DELAY_MS = 450L
+        private const val TAP_DURATION_MS = 110L
+        private const val INTER_TAP_DELAY_MS = 600L
         private const val MAX_ASPECT_DELTA = 0.12f
 
         @Volatile
