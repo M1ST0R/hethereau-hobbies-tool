@@ -5,11 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -36,6 +40,7 @@ class OverlayService : Service() {
     private var view: View? = null
     private var pointEditorView: FrameLayout? = null
     private var pointEditorParams: WindowManager.LayoutParams? = null
+    private var tapDebugMarkerView: View? = null
     private var registered = false
     private var paused = false
     private var params: WindowManager.LayoutParams? = null
@@ -64,6 +69,11 @@ class OverlayService : Service() {
                     status?.text = t("Income row scanned", "Строка дохода распознана")
                 }
                 AppActions.ACTION_CAPTURE_STATE -> updateCaptureControls()
+                AppActions.ACTION_TAP_DEBUG_POSITION -> {
+                    val x = intent.getIntExtra(AppActions.EXTRA_TAP_DEBUG_X, -1)
+                    val y = intent.getIntExtra(AppActions.EXTRA_TAP_DEBUG_Y, -1)
+                    if (x >= 0 && y >= 0) showTapDebugMarker(x, y)
+                }
                 AppActions.ACTION_TAP_SEQUENCE_STATE -> {
                     val running = intent.getBooleanExtra(AppActions.EXTRA_TAP_RUNNING, false)
                     val message = intent.getStringExtra(AppActions.EXTRA_TAP_STATUS)
@@ -87,6 +97,7 @@ class OverlayService : Service() {
             addAction(AppActions.ACTION_OCR_RESULT)
             addAction(AppActions.ACTION_CAPTURE_STATE)
             addAction(AppActions.ACTION_TAP_SEQUENCE_STATE)
+            addAction(AppActions.ACTION_TAP_DEBUG_POSITION)
             addAction(AppActions.ACTION_QUIT_OVERLAY)
         }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -800,6 +811,68 @@ class OverlayService : Service() {
         currentParams.x = safest.first
         currentParams.y = safest.second
         try { wm.updateViewLayout(bubble, currentParams) } catch (_: Exception) { }
+    }
+
+    /**
+     * Draw a non-touchable crosshair at the exact pixel sent to dispatchGesture().
+     * This is diagnostic only; it must never intercept the game's own touch.
+     */
+    private fun showTapDebugMarker(x: Int, y: Int) {
+        tapDebugMarkerView?.let { old ->
+            try { wm.removeView(old) } catch (_: Exception) { }
+        }
+        tapDebugMarkerView = null
+
+        val size = dp(48)
+        val marker = object : View(this) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val cx = width / 2f
+                val cy = height / 2f
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(3).toFloat()
+                paint.color = Color.RED
+                canvas.drawCircle(cx, cy, dp(15).toFloat(), paint)
+                canvas.drawLine(cx - dp(21), cy, cx + dp(21), cy, paint)
+                canvas.drawLine(cx, cy - dp(21), cx, cy + dp(21), paint)
+                paint.style = Paint.Style.FILL
+                paint.color = Color.YELLOW
+                canvas.drawCircle(cx, cy, dp(3).toFloat(), paint)
+            }
+        }
+
+        val display = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(display)
+        val markerParams = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (x - size / 2).coerceIn(0, (display.widthPixels - size).coerceAtLeast(0))
+            y = (y - size / 2).coerceIn(0, (display.heightPixels - size).coerceAtLeast(0))
+        }
+
+        try {
+            wm.addView(marker, markerParams)
+            tapDebugMarkerView = marker
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (tapDebugMarkerView === marker) {
+                    try { wm.removeView(marker) } catch (_: Exception) { }
+                    tapDebugMarkerView = null
+                }
+            }, 1400L)
+        } catch (_: Exception) {
+            tapDebugMarkerView = null
+        }
     }
 
     private fun publishTapState(running: Boolean, message: String) {
