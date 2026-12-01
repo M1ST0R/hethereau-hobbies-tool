@@ -556,7 +556,6 @@ class OverlayService : Service() {
             marker.setOnTouchListener { markerView, event ->
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        historySnapshotForMarkerDrag(points, endpoint)
                         markerDownX = event.rawX
                         markerDownY = event.rawY
                         true
