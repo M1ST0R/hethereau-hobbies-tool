@@ -40,7 +40,7 @@ object TapPointStore {
     private const val PREFS_NAME = "hht_mobile"
     private const val KEY_POINTS = "tap_points_json"
     private const val KEY_COORDINATE_VERSION = "tap_coordinate_version"
-    private const val COORDINATE_VERSION = 2
+    private const val COORDINATE_VERSION = 3
 
     /**
      * Load the named endpoint map. A coordinate-version change invalidates
