@@ -417,12 +417,11 @@ class OverlayService : Service() {
 
         root.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_UP) {
-                val rootLocation = IntArray(2)
-                root.getLocationOnScreen(rootLocation)
-                val x = (rootLocation[0] + event.x).roundToInt()
-                    .coerceIn(0, screenWidth - 1)
-                val y = (rootLocation[1] + event.y).roundToInt()
-                    .coerceIn(0, screenHeight - 1)
+                // rawX/rawY are display-space coordinates. Avoid mixing local
+                // event coordinates with the overlay window origin: window
+                // insets can otherwise shift saved points on some devices.
+                val x = event.rawX.roundToInt().coerceIn(0, screenWidth - 1)
+                val y = event.rawY.roundToInt().coerceIn(0, screenHeight - 1)
                 val maxY = (screenHeight - visibleNavigationInset - dp(2)).coerceAtLeast(0)
                 if (y <= maxY) {
                     history.add(points.toMap())
