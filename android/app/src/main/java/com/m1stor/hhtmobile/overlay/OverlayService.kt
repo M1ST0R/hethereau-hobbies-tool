@@ -314,16 +314,6 @@ class OverlayService : Service() {
             setBackgroundColor(0x22000000)
             isClickable = true
         }
-        var visibleNavigationInset = 0
-        root.setOnApplyWindowInsetsListener { _, insets ->
-            visibleNavigationInset = if (Build.VERSION.SDK_INT >= 30) {
-                insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            } else {
-                @Suppress("DEPRECATION")
-                insets.systemWindowInsetBottom
-            }
-            insets
-        }
         val markerLayer = FrameLayout(this).apply {
             isClickable = false
             isFocusable = false
@@ -356,6 +346,16 @@ class OverlayService : Service() {
             background = shape(Color.rgb(15, 22, 32), dp(16))
             elevation = dp(8).toFloat()
         }
+        val dragHandle = TextView(this).apply {
+            text = t("⠿  DRAG PANEL", "⠿  ПЕРЕМЕСТИТЬ ПАНЕЛЬ")
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(108, 216, 213))
+            setPadding(0, dp(3), 0, dp(5))
+            isClickable = true
+        }
+        toolbar.addView(dragHandle, LinearLayout.LayoutParams(-1, dp(24)))
         toolbar.addView(instruction)
         toolbar.addView(countText, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(5)
@@ -415,15 +415,44 @@ class OverlayService : Service() {
         }
         root.addView(toolbar, toolbarLayout)
 
+        var dragStartRawX = 0f
+        var dragStartRawY = 0f
+        var dragStartLeft = toolbarLayout.leftMargin
+        var dragStartTop = toolbarLayout.topMargin
+        dragHandle.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartRawX = event.rawX
+                    dragStartRawY = event.rawY
+                    dragStartLeft = toolbarLayout.leftMargin
+                    dragStartTop = toolbarLayout.topMargin
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val maxLeft = (screenWidth - toolbar.width).coerceAtLeast(0)
+                    val maxTop = (screenHeight - toolbar.height).coerceAtLeast(0)
+                    toolbarLayout.leftMargin = (dragStartLeft + event.rawX - dragStartRawX)
+                        .roundToInt().coerceIn(0, maxLeft)
+                    toolbarLayout.topMargin = (dragStartTop + event.rawY - dragStartRawY)
+                        .roundToInt().coerceIn(0, maxTop)
+                    toolbar.layoutParams = toolbarLayout
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+
         root.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_UP) {
-                // rawX/rawY are display-space coordinates. Avoid mixing local
-                // event coordinates with the overlay window origin: window
-                // insets can otherwise shift saved points on some devices.
-                val x = event.rawX.roundToInt().coerceIn(0, screenWidth - 1)
-                val y = event.rawY.roundToInt().coerceIn(0, screenHeight - 1)
-                val maxY = (screenHeight - visibleNavigationInset - dp(2)).coerceAtLeast(0)
-                if (y <= maxY) {
+                // event.x/event.y are local to the full-screen editor root.
+                // Translate them by the root's actual screen origin so saving,
+                // marker rendering and Accessibility gestures share one space.
+                val rootLocation = IntArray(2)
+                root.getLocationOnScreen(rootLocation)
+                val x = (rootLocation[0] + event.x).roundToInt()
+                val y = (rootLocation[1] + event.y).roundToInt()
+                if (x in 0 until screenWidth && y in 0 until screenHeight) {
                     history.add(points.toMap())
                     points[selectedEndpoint] = TapPoint(
                         endpoint = selectedEndpoint,
@@ -460,7 +489,9 @@ class OverlayService : Service() {
         pointEditorParams = layout
         wm.addView(root, layout)
         root.requestApplyInsets()
-        redrawPointMarkers(markerLayer, root, points, screenWidth, screenHeight)
+        root.post {
+            redrawPointMarkers(markerLayer, root, points, screenWidth, screenHeight)
+        }
     }
 
     private fun refreshEndpointButtons(buttons: Map<TapEndpoint, Button>) {
@@ -498,7 +529,7 @@ class OverlayService : Service() {
     ) {
         layer.removeAllViews()
         val location = IntArray(2)
-        root.getLocationOnScreen(location)
+        layer.getLocationOnScreen(location)
         TapEndpoint.required.forEach { endpoint ->
             val point = points[endpoint] ?: return@forEach
             val markerSize = dp(36)
@@ -518,6 +549,46 @@ class OverlayService : Service() {
             val layout = FrameLayout.LayoutParams(markerSize, markerSize).apply {
                 leftMargin = (point.xRatio * screenWidth).roundToInt() - location[0] - markerSize / 2
                 topMargin = (point.yRatio * screenHeight).roundToInt() - location[1] - markerSize / 2
+            }
+            var markerDownX = 0f
+            var markerDownY = 0f
+            val original = points[endpoint] ?: return@forEach
+            marker.setOnTouchListener { markerView, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        markerDownX = event.rawX
+                        markerDownY = event.rawY
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val lp = markerView.layoutParams as FrameLayout.LayoutParams
+                        lp.leftMargin = (lp.leftMargin + event.rawX - markerDownX).roundToInt()
+                            .coerceIn(0, (layer.width - markerSize).coerceAtLeast(0))
+                        lp.topMargin = (lp.topMargin + event.rawY - markerDownY).roundToInt()
+                            .coerceIn(0, (layer.height - markerSize).coerceAtLeast(0))
+                        markerDownX = event.rawX
+                        markerDownY = event.rawY
+                        markerView.layoutParams = lp
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val lp = markerView.layoutParams as FrameLayout.LayoutParams
+                        val centerX = location[0] + lp.leftMargin + markerSize / 2
+                        val centerY = location[1] + lp.topMargin + markerSize / 2
+                        val clampedX = centerX.coerceIn(0, screenWidth - 1)
+                        val clampedY = centerY.coerceIn(0, screenHeight - 1)
+                        points[endpoint] = TapPoint(
+                            endpoint = endpoint,
+                            xRatio = clampedX.toFloat() / screenWidth,
+                            yRatio = clampedY.toFloat() / screenHeight,
+                            aspectRatio = original.aspectRatio
+                        )
+                        TapPointStore.save(this@OverlayService, points)
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> true
+                    else -> true
+                }
             }
             layer.addView(marker, layout)
         }
