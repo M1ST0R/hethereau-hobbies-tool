@@ -745,7 +745,10 @@ class OverlayService : Service() {
                     display.heightPixels
                 ) { success, message ->
                     val result = if (success) {
-                        t("Test tap completed: ${endpoint.label(true)}", "Тестовое нажатие выполнено: ${endpoint.label(false)}")
+                        t(
+                            "Android completed the gesture for ${endpoint.label(true)}; game response is not confirmed.",
+                            "Android завершил жест для «${endpoint.label(false)}», но реакция игры не подтверждена."
+                        )
                     } else {
                         t("Test tap failed: $message", "Тестовое нажатие не выполнено: $message")
                     }
@@ -1116,6 +1119,8 @@ class OverlayService : Service() {
         finishPointEditorIfOpen()
         view?.let { try { wm.removeView(it) } catch (_: Exception) { } }
         view = null
+        tapDebugMarkerView?.let { try { wm.removeView(it) } catch (_: Exception) { } }
+        tapDebugMarkerView = null
         if (registered) try { unregisterReceiver(receiver) } catch (_: Exception) { }
         super.onDestroy()
     }
