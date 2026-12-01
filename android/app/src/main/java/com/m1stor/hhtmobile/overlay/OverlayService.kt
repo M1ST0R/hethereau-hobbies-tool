@@ -304,7 +304,9 @@ class OverlayService : Service() {
         tapStatus?.text = if (running) {
             t("Testing an endpoint…", "Проверяю точку…")
         } else {
-            initialTapStatus(points)
+            prefs.getString("tap_sequence_status", null)
+                ?.takeIf { it.isNotBlank() }
+                ?: initialTapStatus(points)
         }
     }
 
