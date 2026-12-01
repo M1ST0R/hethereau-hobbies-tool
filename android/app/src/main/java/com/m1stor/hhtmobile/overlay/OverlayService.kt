@@ -753,6 +753,8 @@ class OverlayService : Service() {
                         t("Test tap failed: $message", "Тестовое нажатие не выполнено: $message")
                     }
                     publishTapState(false, result)
+                    panel()
+                    tapStatus?.text = result
                 }
 
                 if (!started) {
