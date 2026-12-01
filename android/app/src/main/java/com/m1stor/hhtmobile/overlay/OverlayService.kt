@@ -851,6 +851,8 @@ class OverlayService : Service() {
         val display = DisplayMetrics()
         @Suppress("DEPRECATION")
         wm.defaultDisplay.getRealMetrics(display)
+        val tapX = x
+        val tapY = y
         val markerParams = WindowManager.LayoutParams(
             size,
             size,
@@ -862,8 +864,8 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (x - size / 2).coerceIn(0, (display.widthPixels - size).coerceAtLeast(0))
-            y = (y - size / 2).coerceIn(0, (display.heightPixels - size).coerceAtLeast(0))
+            this.x = (tapX - size / 2).coerceIn(0, (display.widthPixels - size).coerceAtLeast(0))
+            this.y = (tapY - size / 2).coerceIn(0, (display.heightPixels - size).coerceAtLeast(0))
         }
 
         try {
