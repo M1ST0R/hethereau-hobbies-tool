@@ -144,6 +144,17 @@ class OverlayService : Service() {
             elevation = dp(7).toFloat()
         }
 
+        val panelDragHandle = TextView(this).apply {
+            text = t("⠿  DRAG WINDOW", "⠿  ПЕРЕМЕСТИТЬ ОКНО")
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(108, 216, 213))
+            setPadding(0, dp(3), 0, dp(5))
+            isClickable = true
+        }
+        card.addView(panelDragHandle, LinearLayout.LayoutParams(-1, dp(24)))
+
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(
             TextView(this).apply {
@@ -263,6 +274,7 @@ class OverlayService : Service() {
         view = card
         wm.addView(card, layout)
         params = layout
+        panelDragHandle.setOnTouchListener(dragPanelWindow(card))
         clampWindowPosition(card)
     }
 
@@ -480,10 +492,13 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
         }
         pointEditorView = root
         pointEditorParams = layout
@@ -817,6 +832,50 @@ class OverlayService : Service() {
         testEndpointButton = null
         tapStatus = null
         bubble()
+    }
+
+    private fun dragPanelWindow(target: View): View.OnTouchListener {
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+
+        return View.OnTouchListener { _, event ->
+            val currentParams = params
+            if (currentParams == null) {
+                false
+            } else {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = currentParams.x
+                        startY = currentParams.y
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downX).roundToInt()
+                        val dy = (event.rawY - downY).roundToInt()
+                        if (abs(dx) + abs(dy) > dp(5)) moved = true
+
+                        val display = DisplayMetrics()
+                        @Suppress("DEPRECATION")
+                        wm.defaultDisplay.getRealMetrics(display)
+                        val maxX = (display.widthPixels - target.width - dp(8)).coerceAtLeast(dp(8))
+                        val minY = dp(8)
+                        val maxY = (display.heightPixels - target.height - dp(8)).coerceAtLeast(minY)
+                        currentParams.x = (startX + dx).coerceIn(dp(8), maxX)
+                        currentParams.y = (startY + dy).coerceIn(minY, maxY)
+                        try { wm.updateViewLayout(target, currentParams) } catch (_: Exception) { }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                    else -> false
+                }
+            }
+        }
     }
 
     private fun drag(): View.OnTouchListener {
