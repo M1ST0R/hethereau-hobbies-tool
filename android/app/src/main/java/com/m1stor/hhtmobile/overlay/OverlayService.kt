@@ -328,8 +328,8 @@ class OverlayService : Service() {
 
         val instruction = TextView(this).apply {
             text = t(
-                "Select an action, then tap its target. The bottom game area is available.",
-                "Выбери действие и нажми его кнопку в игре. Нижняя часть экрана тоже доступна."
+                "Select an action and tap its target. Drag markers to fine-tune positions.",
+                "Выбери действие и нажми кнопку в игре. Маркеры можно перетаскивать для точной настройки."
             )
             textSize = 12f
             setTextColor(Color.WHITE)
@@ -386,7 +386,7 @@ class OverlayService : Service() {
                 points.clear()
                 points.putAll(history.removeAt(history.lastIndex))
                 TapPointStore.save(this@OverlayService, points)
-                redrawPointMarkers(markerLayer, root, points, screenWidth, screenHeight)
+                redrawPointMarkers(markerLayer, root, points, history, screenWidth, screenHeight)
                 updateEditorCount(countText, points)
                 refreshEndpointButtons(endpointButtons)
             }
@@ -395,7 +395,7 @@ class OverlayService : Service() {
             history.add(points.toMap())
             points.clear()
             TapPointStore.save(this@OverlayService, points)
-            redrawPointMarkers(markerLayer, root, points, screenWidth, screenHeight)
+            redrawPointMarkers(markerLayer, root, points, history, screenWidth, screenHeight)
             updateEditorCount(countText, points)
             refreshEndpointButtons(endpointButtons)
         }
@@ -465,7 +465,7 @@ class OverlayService : Service() {
                         "Saved ${selectedEndpoint.label(true)}. Select another action or finish.",
                         "Сохранена точка «${selectedEndpoint.label(false)}». Выбери следующую или нажми «Готово»."
                     )
-                    redrawPointMarkers(markerLayer, root, points, screenWidth, screenHeight)
+                    redrawPointMarkers(markerLayer, root, points, history, screenWidth, screenHeight)
                     updateEditorCount(countText, points)
                     refreshEndpointButtons(endpointButtons)
                 }
@@ -490,7 +490,7 @@ class OverlayService : Service() {
         wm.addView(root, layout)
         root.requestApplyInsets()
         root.post {
-            redrawPointMarkers(markerLayer, root, points, screenWidth, screenHeight)
+            redrawPointMarkers(markerLayer, root, points, history, screenWidth, screenHeight)
         }
     }
 
@@ -524,6 +524,7 @@ class OverlayService : Service() {
         layer: FrameLayout,
         root: FrameLayout,
         points: MutableMap<TapEndpoint, TapPoint>,
+        history: MutableList<Map<TapEndpoint, TapPoint>>,
         screenWidth: Int,
         screenHeight: Int
     ) {
@@ -556,6 +557,7 @@ class OverlayService : Service() {
             marker.setOnTouchListener { markerView, event ->
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
+                        history.add(points.toMap())
                         markerDownX = event.rawX
                         markerDownY = event.rawY
                         true
