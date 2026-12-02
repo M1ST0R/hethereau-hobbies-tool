@@ -676,39 +676,29 @@ class OverlayService : Service() {
                 .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
                 .setNegativeButton(t("Cancel", "Отмена"), null)
                 .setPositiveButton(t("Run", "Запустить")) { dialogInterface, _ ->
+                    // Dismiss the confirmation window first. A SAW dialog can
+                    // remain in the compositor for a frame after dismiss().
                     dialogInterface.dismiss()
                     Handler(Looper.getMainLooper()).post {
                         try {
                             hideAssistantOverlaysForTap()
-                            val started = TapAccessibilityService.runPoints(
-                                points,
-                                display.widthPixels,
-                                display.heightPixels
-                            ) { success, message ->
-                                val result = if (success) {
-                                    t(
-                                        "Android finished sending all ${points.size} gestures; game response is not confirmed. $message",
-                                        "Android завершил отправку всех жестов (${points.size}); реакция игры не подтверждена. $message"
-                                    )
-                                } else {
-                                    t("Sequence failed: $message", "Последовательность не выполнена: $message")
-                                }
-                                publishTapState(false, result)
-                                restorePanelAfterTap(result)
-                            }
-                            if (started) {
-                                publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
-                            } else {
-                                panel()
-                                tapStatus?.text = t(
-                                    "Could not start sequence. Check Accessibility service and retry.",
-                                    "Не удалось запустить последовательность. Проверь службу специальных возможностей и повтори."
+                            publishTapState(
+                                true,
+                                t("Preparing sequence…", "Подготавливаю последовательность…")
+                            )
+                            // Give WindowManager/compositor time to remove every
+                            // HHT overlay before the first injected game touch.
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                startEndpointSequence(
+                                    points,
+                                    display.widthPixels,
+                                    display.heightPixels
                                 )
-                            }
+                            }, 450L)
                         } catch (error: Exception) {
                             val result = t(
-                                "Sequence error: ${error.javaClass.simpleName}",
-                                "Ошибка последовательности: ${error.javaClass.simpleName}"
+                                "Sequence setup error: ${error.javaClass.simpleName}",
+                                "Ошибка подготовки последовательности: ${error.javaClass.simpleName}"
                             )
                             panel()
                             tapStatus?.text = result
@@ -725,6 +715,51 @@ class OverlayService : Service() {
             }
         } catch (error: Exception) {
             tapStatus?.text = t("Test setup error: ${error.javaClass.simpleName}", "Ошибка подготовки теста: ${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun startEndpointSequence(
+        points: List<TapPoint>,
+        screenWidth: Int,
+        screenHeight: Int
+    ) {
+        try {
+            val started = TapAccessibilityService.runPoints(
+                points,
+                screenWidth,
+                screenHeight
+            ) { success, message ->
+                val result = if (success) {
+                    t(
+                        "All ${points.size} Android gestures were dispatched; game response is not verified. $message",
+                        "Android отправил все жесты (${points.size}); реакция игры не подтверждена. $message"
+                    )
+                } else {
+                    t("Sequence failed: $message", "Последовательность прервана: $message")
+                }
+                publishTapState(false, result)
+                restorePanelAfterTap(result)
+            }
+
+            if (started) {
+                publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
+            } else {
+                val result = t(
+                    "Could not start sequence. Check Accessibility service and retry.",
+                    "Не удалось запустить последовательность. Проверь службу специальных возможностей и повтори."
+                )
+                panel()
+                tapStatus?.text = result
+                publishTapState(false, result)
+            }
+        } catch (error: Exception) {
+            val result = t(
+                "Sequence error: ${error.javaClass.simpleName}",
+                "Ошибка последовательности: ${error.javaClass.simpleName}"
+            )
+            panel()
+            tapStatus?.text = result
+            publishTapState(false, result)
         }
     }
 
