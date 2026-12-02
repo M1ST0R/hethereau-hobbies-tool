@@ -57,7 +57,7 @@ jobs:
 
       - name: Assemble debug APK
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
       - name: Verify APK uses the persistent update certificate
         if: ${{ env.HHT_DEBUG_KEYSTORE_PATH != '' }}
