@@ -17,7 +17,10 @@ import kotlin.math.roundToInt
 
 class TapAccessibilityService : AccessibilityService() {
     companion object {
-        private const val INTER_TAP_DELAY_MS = 600L
+        private const val SHOP_TRANSITION_DELAY_MS = 2_500L
+        private const val HAMMER_ANIMATION_DELAY_MS = 1_400L
+        private const val EXIT_TRANSITION_DELAY_MS = 2_200L
+        private const val CLAIM_SETTLE_DELAY_MS = 800L
         private const val MAX_ASPECT_DELTA = 0.12f
 
         @Volatile
@@ -68,6 +71,7 @@ class TapAccessibilityService : AccessibilityService() {
     private var lastDispatchedX = -1
     private var lastDispatchedY = -1
     private var completion: ((Boolean, String) -> Unit)? = null
+    private val completedEndpoints = mutableListOf<TapEndpoint>()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -109,6 +113,7 @@ class TapAccessibilityService : AccessibilityService() {
         screenHeight = height
         lastDispatchedX = -1
         lastDispatchedY = -1
+        completedEndpoints.clear()
         completion = onFinished
         sequenceRunning = true
         sequenceToken += 1
@@ -125,6 +130,8 @@ class TapAccessibilityService : AccessibilityService() {
         }
 
         val point = sequencePoints[sequenceIndex]
+        val currentStep = sequenceIndex + 1
+        val totalSteps = sequencePoints.size
         // TapPoint is calibrated in full-display pixels. GestureDescription
         // also uses screen pixels, so dispatch the exact saved position.
         // Never clamp to navigation/gesture insets: that moves a valid tap
@@ -151,30 +158,77 @@ class TapAccessibilityService : AccessibilityService() {
                         if (!sequenceRunning || token != sequenceToken) return
                         // Do not create a SAW overlay between taps. On Android 12+
                         // an untrusted overlay can block subsequent injected input.
+                        completedEndpoints += point.endpoint
                         sequenceIndex += 1
-                        handler.postDelayed({ dispatchNext(token) }, INTER_TAP_DELAY_MS)
+                        publishStepProgress(point.endpoint, sequenceIndex, totalSteps)
+                        handler.postDelayed(
+                            { dispatchNext(token) },
+                            delayAfter(point.endpoint)
+                        )
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         if (sequenceRunning && token == sequenceToken) {
-                            finishSequence(false, "Tap ${sequenceIndex + 1} was cancelled")
+                            finishSequence(
+                                false,
+                                "Android cancelled step $currentStep/$totalSteps (${endpointLabel(point.endpoint)})"
+                            )
                         }
                     }
                 },
                 handler
             )
             if (!accepted && sequenceRunning && token == sequenceToken) {
-                finishSequence(false, "Android rejected tap ${sequenceIndex + 1}")
+                finishSequence(
+                    false,
+                    "Android rejected step $currentStep/$totalSteps (${endpointLabel(point.endpoint)})"
+                )
             }
         } catch (error: Exception) {
             if (sequenceRunning && token == sequenceToken) {
-                finishSequence(false, "Gesture error: ${error.javaClass.simpleName}")
+                finishSequence(
+                    false,
+                    "Gesture error at step $currentStep/$totalSteps (${endpointLabel(point.endpoint)}): ${error.javaClass.simpleName}"
+                )
             }
         }
     }
 
+    private fun endpointLabel(endpoint: TapEndpoint): String {
+        val english = getSharedPreferences("hht_mobile", MODE_PRIVATE)
+            .getString("lang", "en") != "ru"
+        return endpoint.label(english)
+    }
+
+    /**
+     * Navigation actions change the game screen. Wait for those transitions
+     * instead of sending the next endpoint 600 ms after the previous tap.
+     */
+    private fun delayAfter(endpoint: TapEndpoint): Long = when (endpoint) {
+        TapEndpoint.SHOP -> SHOP_TRANSITION_DELAY_MS
+        TapEndpoint.HAMMER -> HAMMER_ANIMATION_DELAY_MS
+        TapEndpoint.EXIT -> EXIT_TRANSITION_DELAY_MS
+        TapEndpoint.CLAIM -> CLAIM_SETTLE_DELAY_MS
+    }
+
+    private fun publishStepProgress(endpoint: TapEndpoint, completed: Int, total: Int) {
+        val message = "Step $completed/$total completed by Android: ${endpointLabel(endpoint)}"
+        sendBroadcast(
+            Intent(AppActions.ACTION_TAP_SEQUENCE_STATE)
+                .setPackage(packageName)
+                .putExtra(AppActions.EXTRA_TAP_RUNNING, true)
+                .putExtra(AppActions.EXTRA_TAP_STATUS, message)
+        )
+    }
+
     private fun finishSequence(success: Boolean, message: String) {
         if (!sequenceRunning && completion == null) return
+        val completedSummary = if (completedEndpoints.isNotEmpty()) {
+            " · completed ${completedEndpoints.size}/${sequencePoints.size}: " +
+                completedEndpoints.joinToString(" → ") { endpointLabel(it) }
+        } else {
+            ""
+        }
         sequenceRunning = false
         sequenceToken += 1
         sequencePoints = emptyList()
@@ -196,6 +250,6 @@ class TapAccessibilityService : AccessibilityService() {
         } else {
             ""
         }
-        handler.post { callback?.invoke(success, message + coordinateSuffix) }
+        handler.post { callback?.invoke(success, message + completedSummary + coordinateSuffix) }
     }
 }
