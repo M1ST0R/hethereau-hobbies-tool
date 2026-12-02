@@ -470,13 +470,11 @@ class OverlayService : Service() {
 
         root.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_UP) {
-                // event.x/event.y are local to the full-screen editor root.
-                // Translate them by the root's actual screen origin so saving,
-                // marker rendering and Accessibility gestures share one space.
-                val rootLocation = IntArray(2)
-                root.getLocationOnScreen(rootLocation)
-                val x = (rootLocation[0] + event.x).roundToInt()
-                val y = (rootLocation[1] + event.y).roundToInt()
+                // This window is full-screen (LAYOUT_IN_SCREEN | LAYOUT_NO_LIMITS).
+                // Capture raw display pixels, the same coordinate space consumed
+                // by GestureDescription and used by the fullscreen marker layer.
+                val x = event.rawX.roundToInt().coerceIn(0, screenWidth - 1)
+                val y = event.rawY.roundToInt().coerceIn(0, screenHeight - 1)
                 if (x in 0 until screenWidth && y in 0 until screenHeight) {
                     history.add(points.toMap())
                     points[selectedEndpoint] = TapPoint(
@@ -512,12 +510,6 @@ class OverlayService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // Calibration coordinates are full-display pixels. Do not let
-                // WindowManager inset this fullscreen overlay below system bars.
-                setFitInsetsTypes(0)
-                setFitInsetsSides(0)
-            }
         }
         pointEditorView = root
         pointEditorParams = layout
@@ -563,8 +555,6 @@ class OverlayService : Service() {
         screenHeight: Int
     ) {
         layer.removeAllViews()
-        val location = IntArray(2)
-        layer.getLocationOnScreen(location)
         TapEndpoint.required.forEach { endpoint ->
             val point = points[endpoint] ?: return@forEach
             val markerSize = dp(36)
@@ -582,8 +572,8 @@ class OverlayService : Service() {
                 elevation = dp(4).toFloat()
             }
             val layout = FrameLayout.LayoutParams(markerSize, markerSize).apply {
-                leftMargin = (point.xRatio * screenWidth).roundToInt() - location[0] - markerSize / 2
-                topMargin = (point.yRatio * screenHeight).roundToInt() - location[1] - markerSize / 2
+                leftMargin = (point.xRatio * screenWidth).roundToInt() - markerSize / 2
+                topMargin = (point.yRatio * screenHeight).roundToInt() - markerSize / 2
             }
             var markerDownX = 0f
             var markerDownY = 0f
@@ -609,10 +599,8 @@ class OverlayService : Service() {
                     }
                     MotionEvent.ACTION_UP -> {
                         val lp = markerView.layoutParams as FrameLayout.LayoutParams
-                        val centerX = location[0] + lp.leftMargin + markerSize / 2
-                        val centerY = location[1] + lp.topMargin + markerSize / 2
-                        val clampedX = centerX.coerceIn(0, screenWidth - 1)
-                        val clampedY = centerY.coerceIn(0, screenHeight - 1)
+                        val clampedX = (lp.leftMargin + markerSize / 2).coerceIn(0, screenWidth - 1)
+                        val clampedY = (lp.topMargin + markerSize / 2).coerceIn(0, screenHeight - 1)
                         points[endpoint] = TapPoint(
                             endpoint = endpoint,
                             xRatio = clampedX.toFloat() / screenWidth,
@@ -834,14 +822,17 @@ class OverlayService : Service() {
         }
         tapDebugMarkerView = null
 
-        val size = dp(48)
+        val tapX = x.toFloat()
+        val tapY = y.toFloat()
         val marker = object : View(this) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                val cx = width / 2f
-                val cy = height / 2f
+                // This canvas belongs to a full-screen window with the same
+                // coordinate flags as the point editor. Draw at raw display px.
+                val cx = tapX
+                val cy = tapY
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = dp(3).toFloat()
                 paint.color = Color.RED
@@ -854,14 +845,9 @@ class OverlayService : Service() {
             }
         }
 
-        val display = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealMetrics(display)
-        val tapX = x
-        val tapY = y
         val markerParams = WindowManager.LayoutParams(
-            size,
-            size,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -870,13 +856,6 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // Match the calibration editor's display origin exactly.
-                setFitInsetsTypes(0)
-                setFitInsetsSides(0)
-            }
-            this.x = (tapX - size / 2).coerceIn(0, (display.widthPixels - size).coerceAtLeast(0))
-            this.y = (tapY - size / 2).coerceIn(0, (display.heightPixels - size).coerceAtLeast(0))
         }
 
         try {
@@ -887,7 +866,7 @@ class OverlayService : Service() {
                     try { wm.removeView(marker) } catch (_: Exception) { }
                     tapDebugMarkerView = null
                 }
-            }, 1400L)
+            }, 1800L)
         } catch (_: Exception) {
             tapDebugMarkerView = null
         }
