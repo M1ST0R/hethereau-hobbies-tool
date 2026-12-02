@@ -270,7 +270,7 @@ class ScreenCaptureService : Service() {
 
         recognizer.process(InputImage.fromBitmap(energyBitmap, 0))
             .addOnSuccessListener { result ->
-                lastEnergyOcrText = result.text.replace(Regex("""\\s+"""), " ").trim().take(80)
+                lastEnergyOcrText = result.text.replace(Regex("""\s+"""), " ").trim().take(80)
                 val reading = CounterOcr.parseEnergy(result.text)
                 if (reading != null) {
                     eventMenuEnergyVisible = true
