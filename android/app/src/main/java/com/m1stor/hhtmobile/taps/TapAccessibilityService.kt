@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import com.m1stor.hhtmobile.AppActions
 import kotlin.math.abs
@@ -16,7 +17,6 @@ import kotlin.math.roundToInt
 
 class TapAccessibilityService : AccessibilityService() {
     companion object {
-        private const val TAP_DURATION_MS = 110L
         private const val INTER_TAP_DELAY_MS = 600L
         private const val MAX_ASPECT_DELTA = 0.12f
 
@@ -134,7 +134,13 @@ class TapAccessibilityService : AccessibilityService() {
         lastDispatchedX = x
         lastDispatchedY = y
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS)
+        // Follow Android CTS and the platform's own tap example: a normal
+        // injected tap lasts exactly the device-configured tap timeout.
+        val stroke = GestureDescription.StrokeDescription(
+            path,
+            0,
+            ViewConfiguration.getTapTimeout().toLong()
+        )
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
 
         try {
