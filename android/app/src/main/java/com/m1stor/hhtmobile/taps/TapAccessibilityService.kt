@@ -149,12 +149,8 @@ class TapAccessibilityService : AccessibilityService() {
                 object : GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
                         if (!sequenceRunning || token != sequenceToken) return
-                        sendBroadcast(
-                            Intent(AppActions.ACTION_TAP_DEBUG_POSITION)
-                                .setPackage(packageName)
-                                .putExtra(AppActions.EXTRA_TAP_DEBUG_X, x)
-                                .putExtra(AppActions.EXTRA_TAP_DEBUG_Y, y)
-                        )
+                        // Do not create a SAW overlay between taps. On Android 12+
+                        // an untrusted overlay can block subsequent injected input.
                         sequenceIndex += 1
                         handler.postDelayed({ dispatchNext(token) }, INTER_TAP_DELAY_MS)
                     }
@@ -185,6 +181,16 @@ class TapAccessibilityService : AccessibilityService() {
         sequenceIndex = 0
         val callback = completion
         completion = null
+        // Publish only the final attempted point, after the complete sequence.
+        // The overlay can then show diagnostics without covering later taps.
+        if (lastDispatchedX >= 0 && lastDispatchedY >= 0) {
+            sendBroadcast(
+                Intent(AppActions.ACTION_TAP_DEBUG_POSITION)
+                    .setPackage(packageName)
+                    .putExtra(AppActions.EXTRA_TAP_DEBUG_X, lastDispatchedX)
+                    .putExtra(AppActions.EXTRA_TAP_DEBUG_Y, lastDispatchedY)
+            )
+        }
         val coordinateSuffix = if (lastDispatchedX >= 0 && lastDispatchedY >= 0) {
             " · exact display pixel ($lastDispatchedX, $lastDispatchedY) of ${screenWidth}×${screenHeight}"
         } else {
