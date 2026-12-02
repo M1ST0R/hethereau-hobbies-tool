@@ -45,6 +45,7 @@ class OverlayService : Service() {
     private var paused = false
     private var params: WindowManager.LayoutParams? = null
     private var metrics: TextView? = null
+    private var energyMetrics: TextView? = null
     private var status: TextView? = null
     private var pauseBtn: Button? = null
     private var scanButton: Button? = null
@@ -67,6 +68,12 @@ class OverlayService : Service() {
                     prefs.edit().putString("last_ocr_readout", value).apply()
                     metrics?.text = value
                     status?.text = t("Income row scanned", "Строка дохода распознана")
+                }
+                AppActions.ACTION_ENERGY_RESULT -> {
+                    val value = intent.getStringExtra(AppActions.EXTRA_ENERGY_TEXT)
+                        ?: t("Energy status unavailable", "Статус энергии недоступен")
+                    prefs.edit().putString("last_energy_status", value).apply()
+                    energyMetrics?.text = value
                 }
                 AppActions.ACTION_CAPTURE_STATE -> updateCaptureControls()
                 AppActions.ACTION_TAP_DEBUG_POSITION -> {
@@ -95,6 +102,7 @@ class OverlayService : Service() {
         paused = prefs.getBoolean("capture_paused", false)
         val filter = IntentFilter().apply {
             addAction(AppActions.ACTION_OCR_RESULT)
+            addAction(AppActions.ACTION_ENERGY_RESULT)
             addAction(AppActions.ACTION_CAPTURE_STATE)
             addAction(AppActions.ACTION_TAP_SEQUENCE_STATE)
             addAction(AppActions.ACTION_TAP_DEBUG_POSITION)
@@ -187,6 +195,16 @@ class OverlayService : Service() {
             15,
             "#F3F7FA",
             top = 5,
+            bold = true
+        )
+        label(card, t("ENERGY · EVENT MENU", "ЭНЕРГИЯ · МЕНЮ СОБЫТИЯ"), 10, "#6F879D", top = 9, bold = true)
+        energyMetrics = label(
+            card,
+            prefs.getString("last_energy_status", null)
+                ?: t("Waiting for event-menu energy…", "Ожидаю энергию в меню события…"),
+            12,
+            "#F3F7FA",
+            top = 4,
             bold = true
         )
 
@@ -866,6 +884,7 @@ class OverlayService : Service() {
         }
         view = null
         metrics = null
+        energyMetrics = null
         status = null
         pauseBtn = null
         scanButton = null
@@ -987,6 +1006,7 @@ class OverlayService : Service() {
         view?.let { try { wm.removeView(it) } catch (_: Exception) { } }
         view = null
         metrics = null
+        energyMetrics = null
         status = null
         pauseBtn = null
         scanButton = null
