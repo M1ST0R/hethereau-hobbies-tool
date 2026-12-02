@@ -47,13 +47,14 @@ Android now has a separate energy OCR path alongside the existing income OCR:
 
 - Energy is read from its own small crop, based on the desktop reference rectangle `(1235, 8, 245, 65)` in a 1600×900 client.
 - The crop must contain one unambiguous full `current / maximum` ratio. A lone number, an impossible value where current exceeds maximum, or conflicting ratios are rejected.
+- The full frame must also contain the wide, bright `Открыть магазин` button fingerprint in the bottom-right. This extra visual gate matters because the energy ratio is also visible on the reward screen, before reward cost is deducted.
 - The exact same energy pair must be recognized in two consecutive captured frames before it is stored as confirmed.
-- While the energy ratio remains visible in that dedicated region, Android treats the event-menu energy panel as present and continues checking it.
-- When the ratio disappears for three consecutive frames, Android leaves the energy-menu state and resumes the normal income crop. The last confirmed energy value is retained; missing energy OCR never clears it.
-- When the energy region reappears after the challenge/reward flow, the new value must be confirmed twice before replacing the retained value.
+- While the energy ratio and event-menu button fingerprint remain visible, Android treats the event-menu energy panel as present and continues checking it.
+- When the menu fingerprint/ratio disappears for three consecutive frames, Android leaves the energy-menu state and resumes the normal income crop. The last confirmed energy value is retained; missing energy OCR never clears it.
+- When the energy region and menu fingerprint reappear after the challenge/reward flow, the new value must be confirmed twice before replacing the retained value.
 - The floating HHT panel displays the current energy OCR state separately from income.
 
-**Android crop calibration is still provisional.** The desktop reference rectangle is scaled proportionally to the captured display; it has not yet been compared with a screenshot from the Android device. The first phone test must confirm that the crop actually contains the energy counter in the event menu and does not contain a different ratio in the challenge. HHT reports the raw OCR text from this crop when it cannot find a valid ratio, which helps adjust the rectangle.
+**Android crop calibration is still provisional.** The desktop reference rectangle is scaled proportionally to the captured display; it has not yet been compared with a screenshot from the Android device. The visual button detector was checked against the saved 1602×932 desktop screenshots: it detects the event-menu button and rejects the reward/challenge screens shown in those captures. The first phone test must still confirm that the crop and bottom-right button fingerprint line up on the Android display. HHT reports the raw OCR text from the energy crop when it cannot find a valid ratio, which helps adjust the rectangle.
 
 This is energy recognition and retention only. The Android worker does not yet use energy to decide whether to start another cycle; that safety gate belongs to the later OCR-driven automation state machine.
 
