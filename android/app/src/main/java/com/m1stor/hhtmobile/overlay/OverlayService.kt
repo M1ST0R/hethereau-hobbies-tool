@@ -675,7 +675,7 @@ class OverlayService : Service() {
                 .setTitle(t("Test endpoint sequence", "Проверка последовательности"))
                 .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
                 .setNegativeButton(t("Cancel", "Отмена"), null)
-                .setPositiveButton(t("Run", "Запустить")) { _, _ ->
+                .setPositiveButton(t("Run", "Запустить")) { dialogInterface, _ ->
                     dialogInterface.dismiss()
                     Handler(Looper.getMainLooper()).post {
                         try {
