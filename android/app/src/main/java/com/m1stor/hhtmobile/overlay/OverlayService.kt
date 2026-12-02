@@ -512,6 +512,12 @@ class OverlayService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Calibration coordinates are full-display pixels. Do not let
+                // WindowManager inset this fullscreen overlay below system bars.
+                setFitInsetsTypes(0)
+                setFitInsetsSides(0)
+            }
         }
         pointEditorView = root
         pointEditorParams = layout
@@ -864,6 +870,11 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Match the calibration editor's display origin exactly.
+                setFitInsetsTypes(0)
+                setFitInsetsSides(0)
+            }
             this.x = (tapX - size / 2).coerceIn(0, (display.widthPixels - size).coerceAtLeast(0))
             this.y = (tapY - size / 2).coerceIn(0, (display.heightPixels - size).coerceAtLeast(0))
         }
