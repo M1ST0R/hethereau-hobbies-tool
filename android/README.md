@@ -43,15 +43,19 @@ The service uses Android's `AccessibilityService.dispatchGesture()` API to send 
 
 ## Energy and income scan lifecycle
 
-The existing desktop HHT flow reads **energy only in the event menu with the `Начать` button**. It confirms the value against two captures, keeps that value while the Owner Selection challenge is active, and scans energy again after the reward flow returns to the event menu. It does not interpret the same HUD region as energy while the challenge itself is on screen.
+Android now has a separate energy OCR path alongside the existing income OCR:
 
-Android does not yet implement this energy state lifecycle. The next step, after the three tap endpoints have been calibrated, is to add a separate event-menu energy crop and state tracking:
+- Energy is read from its own small crop, based on the desktop reference rectangle `(1235, 8, 245, 65)` in a 1600×900 client.
+- The crop must contain one unambiguous full `current / maximum` ratio. A lone number, an impossible value where current exceeds maximum, or conflicting ratios are rejected.
+- The exact same energy pair must be recognized in two consecutive captured frames before it is stored as confirmed.
+- While the energy ratio remains visible in that dedicated region, Android treats the event-menu energy panel as present and continues checking it.
+- When the ratio disappears for three consecutive frames, Android leaves the energy-menu state and resumes the normal income crop. The last confirmed energy value is retained; missing energy OCR never clears it.
+- When the energy region reappears after the challenge/reward flow, the new value must be confirmed twice before replacing the retained value.
+- The floating HHT panel displays the current energy OCR state separately from income.
 
-- scan and confirm energy before entering the mini-game;
-- keep the confirmed value while inside the mini-game and through the reward transition;
-- scan energy again only after returning to the event menu.
+**Android crop calibration is still provisional.** The desktop reference rectangle is scaled proportionally to the captured display; it has not yet been compared with a screenshot from the Android device. The first phone test must confirm that the crop actually contains the energy counter in the event menu and does not contain a different ratio in the challenge. HHT reports the raw OCR text from this crop when it cannot find a valid ratio, which helps adjust the rectangle.
 
-The desktop reference energy rectangle is `(1235, 8, 245, 65)` relative to a 1600×900 client. This is not yet a calibrated Android crop; it must be checked against a screenshot of the Android event menu with the `Начать` button visible.
+This is energy recognition and retention only. The Android worker does not yet use energy to decide whether to start another cycle; that safety gate belongs to the later OCR-driven automation state machine.
 
 ## OCR calibration notes
 
