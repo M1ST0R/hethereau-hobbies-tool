@@ -40,11 +40,12 @@ object TapPointStore {
     private const val PREFS_NAME = "hht_mobile"
     private const val KEY_POINTS = "tap_points_json"
     private const val KEY_COORDINATE_VERSION = "tap_coordinate_version"
-    private const val COORDINATE_VERSION = 3
+    private const val COORDINATE_VERSION = 4
 
     /**
      * Load the named endpoint map. A coordinate-version change invalidates
-     * prior calibrations because their window-origin conversion may be wrong.
+     * prior calibrations because earlier builds mixed raw display and local
+     * overlay-window coordinates.
      *
      * Older builds stored an anonymous ordered list. Migrate its first three
      * entries in the established HHT order: Shop, Hammer, Claim reward.
