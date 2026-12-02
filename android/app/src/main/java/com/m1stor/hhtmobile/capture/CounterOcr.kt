@@ -10,7 +10,7 @@ object CounterOcr {
     data class CounterValue(val current: Int, val maximum: Int)
 
     private val strictRatioPattern = Regex(
-        """(?<![\\d/])(\\d[\\d\\s,.'’]{0,10})\\s*/\\s*(\\d[\\d\\s,.'’]{0,10})(?![\\d/])"""
+        """(?<![\d/])(\d[\d\s,.'’]{0,10})\s*/\s*(\d[\d\s,.'’]{0,10})(?![\d/])"""
     )
 
     /**
