@@ -259,17 +259,18 @@ class ScreenCaptureService : Service() {
      * The energy ratio also exists on the reward screen, so the ratio alone
      * is not sufficient to classify the screen. In the supplied 1600×900
      * client captures this button occupies the bottom-right, around x=0.83..0.96
-     * and y=0.90..0.97. Detect its wide, bright, nearly-neutral fill without
+     * and y=0.90..0.97. The wider ROI tolerates the HHT editor marker partially
+     * covering the button. Detect its wide, bright, nearly-neutral fill without
      * depending on Cyrillic OCR support in the Latin ML Kit model.
      */
     private fun hasOpenShopButtonFingerprint(source: Bitmap): Boolean {
-        val left = (source.width * 0.82f).toInt().coerceIn(0, source.width - 1)
+        val left = (source.width * 0.75f).toInt().coerceIn(0, source.width - 1)
         val right = (source.width * 0.985f).toInt().coerceIn(left + 1, source.width)
-        val top = (source.height * 0.89f).toInt().coerceIn(0, source.height - 1)
-        val bottom = (source.height * 0.98f).toInt().coerceIn(top + 1, source.height)
+        val top = (source.height * 0.86f).toInt().coerceIn(0, source.height - 1)
+        val bottom = (source.height * 0.999f).toInt().coerceIn(top + 1, source.height)
         val regionWidth = right - left
-        val requiredBrightPixels = (regionWidth * 0.35f).toInt()
-        val requiredRows = maxOf(12, ((bottom - top) * 0.14f).toInt())
+        val requiredBrightPixels = (regionWidth * 0.20f).toInt()
+        val requiredRows = maxOf(8, ((bottom - top) * 0.08f).toInt())
         var consecutiveRows = 0
 
         for (y in top until bottom) {
