@@ -63,6 +63,8 @@ class ScreenCaptureService : Service() {
     @Volatile private var eventMenuEnergyVisible = false
     private var lastEnergyProbeAt = 0L
     private var energyMenuMisses = 0
+    private var energyNotFoundPublished = false
+    private var lastEnergyOcrText = ""
     private var pendingEnergy: CounterOcr.CounterValue? = null
     private var pendingEnergyMatches = 0
     private var confirmedEnergy: CounterOcr.CounterValue? = null
@@ -256,23 +258,24 @@ class ScreenCaptureService : Service() {
         val energyBitmap = try {
             cropEnergyRegion(sourceBitmap)
         } catch (error: Exception) {
-            sourceBitmap.recycle()
             publishEnergyState(
                 if (isEnglish()) "Energy crop error: ${error.javaClass.simpleName}"
                 else "Ошибка области энергии: ${error.javaClass.simpleName}",
                 confirmed = false,
                 inEventMenu = eventMenuEnergyVisible
             )
-            processIncomeFrameFromReleasedSourceUnavailable()
+            processIncomeFrame(sourceBitmap)
             return
         }
 
         recognizer.process(InputImage.fromBitmap(energyBitmap, 0))
             .addOnSuccessListener { result ->
+                lastEnergyOcrText = result.text.replace(Regex("""\\s+"""), " ").trim().take(80)
                 val reading = CounterOcr.parseEnergy(result.text)
                 if (reading != null) {
                     eventMenuEnergyVisible = true
                     energyMenuMisses = 0
+                    energyNotFoundPublished = false
                     recordEnergyReading(reading)
                     energyBitmap.recycle()
                     sourceBitmap.recycle()
@@ -295,30 +298,44 @@ class ScreenCaptureService : Service() {
     private fun handleEnergyMiss(sourceBitmap: Bitmap, energyBitmap: Bitmap) {
         pendingEnergy = null
         pendingEnergyMatches = 0
-        if (eventMenuEnergyVisible) {
-            energyMenuMisses += 1
-            if (energyMenuMisses < ENERGY_MENU_MISSES_TO_EXIT) {
-                energyBitmap.recycle()
-                sourceBitmap.recycle()
-                ocrInFlight.set(false)
-                return
-            }
-
+        energyMenuMisses += 1
+        if (eventMenuEnergyVisible && energyMenuMisses >= ENERGY_MENU_MISSES_TO_EXIT) {
             eventMenuEnergyVisible = false
             energyMenuMisses = 0
+            pendingEnergy = null
+            pendingEnergyMatches = 0
             val retained = confirmedEnergy?.let { "${it.current}/${it.maximum}" }
             val message = if (retained != null) {
                 if (isEnglish()) "Outside event menu · keeping last confirmed energy $retained"
                 else "Вне меню события · сохранено последнее значение энергии $retained"
             } else {
-                if (isEnglish()) "Event-menu energy not detected yet"
-                else "Энергия в меню события пока не обнаружена"
+                if (isEnglish()) "Energy region disappeared · no confirmed value to retain"
+                else "Область энергии исчезла · подтверждённого значения пока нет"
             }
             publishEnergyState(message, confirmed = confirmedEnergy != null, inEventMenu = false)
+            energyNotFoundPublished = true
+        } else if (!eventMenuEnergyVisible &&
+            energyMenuMisses >= ENERGY_MENU_MISSES_TO_EXIT &&
+            !energyNotFoundPublished
+        ) {
+            val raw = lastEnergyOcrText.ifBlank { "пусто" }
+            publishEnergyState(
+                if (isEnglish()) "Energy ratio not found in menu crop · OCR: $raw"
+                else "Не найдено отношение энергии в области меню · OCR: $raw",
+                confirmed = confirmedEnergy != null,
+                inEventMenu = false
+            )
+            energyNotFoundPublished = true
+            energyMenuMisses = 0
         }
 
         energyBitmap.recycle()
-        processIncomeFrame(sourceBitmap)
+        if (eventMenuEnergyVisible) {
+            sourceBitmap.recycle()
+            ocrInFlight.set(false)
+        } else {
+            processIncomeFrame(sourceBitmap)
+        }
     }
 
     private fun recordEnergyReading(reading: CounterOcr.CounterValue) {
@@ -339,19 +356,22 @@ class ScreenCaptureService : Service() {
             return
         }
 
-        confirmedEnergy = reading
-        getSharedPreferences("hht_mobile", MODE_PRIVATE).edit()
-            .putInt("energy_current", reading.current)
-            .putInt("energy_max", reading.maximum)
-            .putString("last_energy_readout", "${reading.current}/${reading.maximum}")
-            .apply()
+        if (pendingEnergyMatches == 2) {
+            confirmedEnergy = reading
+            getSharedPreferences("hht_mobile", MODE_PRIVATE).edit()
+                .putInt("energy_current", reading.current)
+                .putInt("energy_max", reading.maximum)
+                .putString("last_energy_readout", "${reading.current}/${reading.maximum}")
+                .putBoolean("energy_confirmed", true)
+                .apply()
 
-        publishEnergyState(
-            if (isEnglish()) "Confirmed event-menu energy: ${reading.current}/${reading.maximum}"
-            else "Энергия подтверждена в меню события: ${reading.current}/${reading.maximum}",
-            confirmed = true,
-            inEventMenu = true
-        )
+            publishEnergyState(
+                if (isEnglish()) "Confirmed event-menu energy: ${reading.current}/${reading.maximum}"
+                else "Энергия подтверждена в меню события: ${reading.current}/${reading.maximum}",
+                confirmed = true,
+                inEventMenu = true
+            )
+        }
     }
 
     private fun publishEnergyState(message: String, confirmed: Boolean, inEventMenu: Boolean) {
@@ -398,11 +418,6 @@ class ScreenCaptureService : Service() {
                 incomeBitmap.recycle()
                 ocrInFlight.set(false)
             }
-    }
-
-    private fun processIncomeFrameFromReleasedSourceUnavailable() {
-        // The frame is already released; wait for the next ImageReader callback.
-        ocrInFlight.set(false)
     }
 
     private fun cropIncomeRegion(source: Bitmap): Bitmap {
