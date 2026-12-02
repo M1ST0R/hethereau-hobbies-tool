@@ -254,6 +254,48 @@ class ScreenCaptureService : Service() {
         return enlarged
     }
 
+    /**
+     * Visual gate for the event menu's light "Открыть магазин" button.
+     * The energy ratio also exists on the reward screen, so the ratio alone
+     * is not sufficient to classify the screen. In the supplied 1600×900
+     * client captures this button occupies the bottom-right, around x=0.83..0.96
+     * and y=0.90..0.97. Detect its wide, bright, nearly-neutral fill without
+     * depending on Cyrillic OCR support in the Latin ML Kit model.
+     */
+    private fun hasOpenShopButtonFingerprint(source: Bitmap): Boolean {
+        val left = (source.width * 0.82f).toInt().coerceIn(0, source.width - 1)
+        val right = (source.width * 0.985f).toInt().coerceIn(left + 1, source.width)
+        val top = (source.height * 0.89f).toInt().coerceIn(0, source.height - 1)
+        val bottom = (source.height * 0.98f).toInt().coerceIn(top + 1, source.height)
+        val regionWidth = right - left
+        val requiredBrightPixels = (regionWidth * 0.35f).toInt()
+        val requiredRows = maxOf(12, ((bottom - top) * 0.14f).toInt())
+        var consecutiveRows = 0
+
+        for (y in top until bottom) {
+            var brightPixels = 0
+            for (x in left until right) {
+                val pixel = source.getPixel(x, y)
+                val red = android.graphics.Color.red(pixel)
+                val green = android.graphics.Color.green(pixel)
+                val blue = android.graphics.Color.blue(pixel)
+                if (minOf(red, green, blue) > 185 &&
+                    maxOf(red, green, blue) - minOf(red, green, blue) < 65
+                ) {
+                    brightPixels += 1
+                }
+            }
+
+            if (brightPixels >= requiredBrightPixels) {
+                consecutiveRows += 1
+                if (consecutiveRows >= requiredRows) return true
+            } else {
+                consecutiveRows = 0
+            }
+        }
+        return false
+    }
+
     private fun processEnergyProbe(sourceBitmap: Bitmap) {
         val energyBitmap = try {
             cropEnergyRegion(sourceBitmap)
@@ -272,7 +314,10 @@ class ScreenCaptureService : Service() {
             .addOnSuccessListener { result ->
                 lastEnergyOcrText = result.text.replace(Regex("""\s+"""), " ").trim().take(80)
                 val reading = CounterOcr.parseEnergy(result.text)
-                if (reading != null) {
+                if (reading != null && hasOpenShopButtonFingerprint(sourceBitmap)) {
+                    // The energy counter is also visible on the reward screen.
+                    // Accept it only when the event-menu "Open shop" button is
+                    // present in the expected bottom-right area.
                     eventMenuEnergyVisible = true
                     energyMenuMisses = 0
                     energyNotFoundPublished = false
