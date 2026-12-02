@@ -473,8 +473,14 @@ class OverlayService : Service() {
                 // This window is full-screen (LAYOUT_IN_SCREEN | LAYOUT_NO_LIMITS).
                 // Capture raw display pixels, the same coordinate space consumed
                 // by GestureDescription and used by the fullscreen marker layer.
-                val x = event.rawX.roundToInt().coerceIn(0, screenWidth - 1)
-                val y = event.rawY.roundToInt().coerceIn(0, screenHeight - 1)
+                // MotionEvent.getX/getY are local to the overlay view.
+                // Convert through the actual view origin instead of relying
+                // on getRawX/getRawY, which can diverge under magnification
+                // and window positioning.
+                val rootOrigin = IntArray(2)
+                root.getLocationOnScreen(rootOrigin)
+                val x = (rootOrigin[0] + event.x).roundToInt().coerceIn(0, screenWidth - 1)
+                val y = (rootOrigin[1] + event.y).roundToInt().coerceIn(0, screenHeight - 1)
                 if (x in 0 until screenWidth && y in 0 until screenHeight) {
                     history.add(points.toMap())
                     points[selectedEndpoint] = TapPoint(
@@ -503,13 +509,16 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setFitInsetsTypes(0)
+                setFitInsetsSides(0)
+            }
         }
         pointEditorView = root
         pointEditorParams = layout
@@ -555,6 +564,8 @@ class OverlayService : Service() {
         screenHeight: Int
     ) {
         layer.removeAllViews()
+        val layerOrigin = IntArray(2)
+        layer.getLocationOnScreen(layerOrigin)
         TapEndpoint.required.forEach { endpoint ->
             val point = points[endpoint] ?: return@forEach
             val markerSize = dp(36)
@@ -572,8 +583,10 @@ class OverlayService : Service() {
                 elevation = dp(4).toFloat()
             }
             val layout = FrameLayout.LayoutParams(markerSize, markerSize).apply {
-                leftMargin = (point.xRatio * screenWidth).roundToInt() - markerSize / 2
-                topMargin = (point.yRatio * screenHeight).roundToInt() - markerSize / 2
+                // Saved values are display coordinates; FrameLayout margins
+                // are local to this overlay window.
+                leftMargin = (point.xRatio * screenWidth).roundToInt() - layerOrigin[0] - markerSize / 2
+                topMargin = (point.yRatio * screenHeight).roundToInt() - layerOrigin[1] - markerSize / 2
             }
             var markerDownX = 0f
             var markerDownY = 0f
@@ -599,8 +612,12 @@ class OverlayService : Service() {
                     }
                     MotionEvent.ACTION_UP -> {
                         val lp = markerView.layoutParams as FrameLayout.LayoutParams
-                        val clampedX = (lp.leftMargin + markerSize / 2).coerceIn(0, screenWidth - 1)
-                        val clampedY = (lp.topMargin + markerSize / 2).coerceIn(0, screenHeight - 1)
+                        val currentLayerOrigin = IntArray(2)
+                        layer.getLocationOnScreen(currentLayerOrigin)
+                        val clampedX = (currentLayerOrigin[0] + lp.leftMargin + markerSize / 2)
+                            .coerceIn(0, screenWidth - 1)
+                        val clampedY = (currentLayerOrigin[1] + lp.topMargin + markerSize / 2)
+                            .coerceIn(0, screenHeight - 1)
                         points[endpoint] = TapPoint(
                             endpoint = endpoint,
                             xRatio = clampedX.toFloat() / screenWidth,
@@ -659,20 +676,44 @@ class OverlayService : Service() {
                 .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
                 .setNegativeButton(t("Cancel", "Отмена"), null)
                 .setPositiveButton(t("Run", "Запустить")) { _, _ ->
-                    try {
-                        collapse()
-                        moveBubbleAwayFrom(points)
-                        val started = TapAccessibilityService.runPoints(points, display.widthPixels, display.heightPixels) { success, message ->
-                            publishTapState(false, if(success) t("Endpoint sequence completed", "Последовательность выполнена") else t("Sequence failed: $message", "Последовательность не выполнена: $message"))
-                        }
-                        if (started) publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
-                        else {
+                    dialogInterface.dismiss()
+                    Handler(Looper.getMainLooper()).post {
+                        try {
+                            hideAssistantOverlaysForTap()
+                            val started = TapAccessibilityService.runPoints(
+                                points,
+                                display.widthPixels,
+                                display.heightPixels
+                            ) { success, message ->
+                                val result = if (success) {
+                                    t(
+                                        "Android finished sending all ${points.size} gestures; game response is not confirmed. $message",
+                                        "Android завершил отправку всех жестов (${points.size}); реакция игры не подтверждена. $message"
+                                    )
+                                } else {
+                                    t("Sequence failed: $message", "Последовательность не выполнена: $message")
+                                }
+                                publishTapState(false, result)
+                                restorePanelAfterTap(result)
+                            }
+                            if (started) {
+                                publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
+                            } else {
+                                panel()
+                                tapStatus?.text = t(
+                                    "Could not start sequence. Check Accessibility service and retry.",
+                                    "Не удалось запустить последовательность. Проверь службу специальных возможностей и повтори."
+                                )
+                            }
+                        } catch (error: Exception) {
+                            val result = t(
+                                "Sequence error: ${error.javaClass.simpleName}",
+                                "Ошибка последовательности: ${error.javaClass.simpleName}"
+                            )
                             panel()
-                            tapStatus?.text = t("Could not start sequence. Check Accessibility service and retry.", "Не удалось запустить последовательность. Проверь службу специальных возможностей и повтори.")
+                            tapStatus?.text = result
+                            publishTapState(false, result)
                         }
-                    } catch (error: Exception) {
-                        try { panel(); tapStatus?.text = t("Sequence error: ${error.javaClass.simpleName}", "Ошибка последовательности: ${error.javaClass.simpleName}") } catch (_: Exception) { }
-                        publishTapState(false, t("Sequence error: ${error.javaClass.simpleName}", "Ошибка последовательности: ${error.javaClass.simpleName}"))
                     }
                 }
                 .create()
@@ -731,8 +772,7 @@ class OverlayService : Service() {
             }
 
             try {
-                collapse()
-                moveBubbleAwayFrom(listOf(point))
+                hideAssistantOverlaysForTap()
                 val started = TapAccessibilityService.runPoints(
                     listOf(point),
                     display.widthPixels,
@@ -747,8 +787,7 @@ class OverlayService : Service() {
                         t("Test tap failed: $message", "Тестовое нажатие не выполнено: $message")
                     }
                     publishTapState(false, result)
-                    panel()
-                    tapStatus?.text = result
+                    restorePanelAfterTap(result)
                 }
 
                 if (!started) {
@@ -776,40 +815,46 @@ class OverlayService : Service() {
         }
     }
 
-    private fun moveBubbleAwayFrom(points: List<TapPoint>) {
-        val bubble = view ?: return
-        val currentParams = params ?: return
-        val display = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealMetrics(display)
+    /**
+     * Remove every HHT application-overlay window before injecting a touch.
+     * Android 12+ can reject pass-through input when an untrusted SAW window
+     * obscures the target application, even when the overlay is not clickable.
+     */
+    private fun hideAssistantOverlaysForTap() {
+        tapDebugMarkerView?.let {
+            try { wm.removeView(it) } catch (_: Exception) { }
+        }
+        tapDebugMarkerView = null
+        finishPointEditorIfOpen()
+        view?.let {
+            try { wm.removeView(it) } catch (_: Exception) { }
+        }
+        view = null
+        metrics = null
+        status = null
+        pauseBtn = null
+        scanButton = null
+        pointsButton = null
+        testEndpointButton = null
+        tapStatus = null
+    }
 
-        val bubbleWidth = dp(54)
-        val bubbleHeight = dp(54)
-        val minX = dp(8)
-        val maxX = (display.widthPixels - bubbleWidth - dp(8)).coerceAtLeast(minX)
-        val minY = statusBarInset() + dp(8)
-        val maxY = (display.heightPixels - navigationBarInset() - bubbleHeight - dp(8))
-            .coerceAtLeast(minY)
-
-        val candidates = listOf(
-            minX to minY,
-            maxX to minY,
-            minX to maxY,
-            maxX to maxY
-        )
-        val safest = candidates.maxByOrNull { (candidateX, candidateY) ->
-            points.minOf { point ->
-                val pointX = point.xRatio * display.widthPixels
-                val pointY = point.yRatio * display.heightPixels
-                val dx = pointX - (candidateX + bubbleWidth / 2f)
-                val dy = pointY - (candidateY + bubbleHeight / 2f)
-                dx * dx + dy * dy
+    /**
+     * The diagnostic marker is removed after 650 ms. Restore the HHT panel
+     * only after it has gone, so no SAW overlay overlaps the next game input.
+     */
+    private fun restorePanelAfterTap(message: String) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                panel()
+                tapStatus?.text = message
+            } catch (error: Exception) {
+                publishTapState(false, t(
+                    "Panel restore failed: ${error.javaClass.simpleName}",
+                    "Не удалось восстановить панель: ${error.javaClass.simpleName}"
+                ))
             }
-        } ?: (minX to minY)
-
-        currentParams.x = safest.first
-        currentParams.y = safest.second
-        try { wm.updateViewLayout(bubble, currentParams) } catch (_: Exception) { }
+        }, 850L)
     }
 
     /**
@@ -829,10 +874,12 @@ class OverlayService : Service() {
 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                // This canvas belongs to a full-screen window with the same
-                // coordinate flags as the point editor. Draw at raw display px.
-                val cx = tapX
-                val cy = tapY
+                // Translate display pixels into this overlay window's local
+                // canvas coordinates. The window origin is not assumed to be 0,0.
+                val windowOrigin = IntArray(2)
+                getLocationOnScreen(windowOrigin)
+                val cx = tapX - windowOrigin[0]
+                val cy = tapY - windowOrigin[1]
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = dp(3).toFloat()
                 paint.color = Color.RED
@@ -851,22 +898,30 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            // A non-touchable SAW window above the Android 12 obscuring
+            // opacity limit can block pass-through touches. Keep it at 0.5
+            // and show it only after dispatchGesture has completed.
+            alpha = 0.5f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setFitInsetsTypes(0)
+                setFitInsetsSides(0)
+            }
         }
 
         try {
             wm.addView(marker, markerParams)
             tapDebugMarkerView = marker
+            marker.post { marker.invalidate() }
             Handler(Looper.getMainLooper()).postDelayed({
                 if (tapDebugMarkerView === marker) {
                     try { wm.removeView(marker) } catch (_: Exception) { }
                     tapDebugMarkerView = null
                 }
-            }, 1800L)
+            }, 650L)
         } catch (_: Exception) {
             tapDebugMarkerView = null
         }
