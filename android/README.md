@@ -10,9 +10,10 @@ HHT Mobile combines an on-screen HHT control panel, a dedicated income OCR crop,
 - Permission setup for overlay display, battery restrictions, notifications, and optional tap automation. Screen capture permission is requested when starting capture, not during onboarding.
 - Floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, ordered endpoint smoke-test sequence, and one Quit HHT action.
 - Adaptive screen capture through Android MediaProjection.
-- On-device ML Kit Text Recognition with the model bundled in the APK.
-- Income OCR uses a narrow crop around the numeric `current / target` counter in the upper-right game HUD; the Cyrillic `Доход` label and nearby UI are excluded.
-- Both counters are first recognized at their captured resolution. If ML Kit does not return a valid ratio, HHT retries once with a 2× grayscale/contrast-enhanced crop.
+- On-device Tesseract 5 OCR through Tesseract4Android, using one persistent engine instance on a dedicated worker thread.
+- Income and energy use separate narrow crops containing only the numeric counter. Tesseract is configured for a single text line, numeric classification, and the whitelist `0123456789/`.
+- Counters are first read at their captured resolution. If the strict ratio parser rejects the result, HHT retries once with a 2× grayscale/contrast-enhanced crop.
+- The English `tessdata_fast` model is downloaded by a script and SHA-1 Git-blob verified before CI builds the APK. The verified model is packaged into the APK assets and copied into the app-private directory on first OCR use.
 
 ## Owner Selection tap endpoints
 
@@ -54,15 +55,19 @@ Android now has a separate energy OCR path alongside the existing income OCR:
 - When the energy region and menu fingerprint reappear after the challenge/reward flow, the new value must be confirmed twice before replacing the retained value.
 - The floating HHT panel displays the current energy OCR state separately from income.
 
-**The crop coordinates have now been recalibrated from the two attached 2244×1008 phone screenshots.** The income counter crop is `x=83.5–92.5%`, `y=8.5–16.0%`; the energy crop is `x=77.0–84.5%`, `y=0.5–8.0%`. In both cases the number-only crop was checked visually against the supplied images. The bottom-right `Открыть магазин` fingerprint also matches the attached event-menu frame. This does not yet prove that the live MediaProjection frame is pixel-identical to the supplied screenshots; an on-device run with this build is still required. When no energy ratio is found, HHT continues to show the raw recognized text from the crop.
+**The crop coordinates are calibrated against the two attached 2244×1008 phone screenshots.** The income counter crop is `x=83.5–92.5%`, `y=8.5–16.0%`; the energy crop is `x=77.0–84.5%`, `y=0.5–8.0%`. In both cases the number-only crop was checked visually against the supplied images. The bottom-right `Открыть магазин` fingerprint also matches the attached event-menu frame. This does not yet prove that the live MediaProjection frame is pixel-identical to the supplied screenshots; an on-device run with this build is still required. When no energy ratio is found, HHT continues to show the raw recognized text from the crop.
 
 This is energy recognition and retention only. The Android worker does not yet use energy to decide whether to start another cycle; that safety gate belongs to the later OCR-driven automation state machine.
 
-## OCR calibration notes
+## OCR engine and calibration
 
-The attached screenshots place the income counter digits at approximately 83.5–92.5% of screen width and 8.5–16.0% of screen height. Only that numeric part is cropped to avoid the nearby label. If the game changes its interface, aspect ratio, or HUD placement, the crop may need recalibration.
+HHT uses Tesseract 5 through the Android wrapper `Tesseract4Android` (OpenMP 4.9.0). The engine is initialized once on a dedicated OCR worker because `TessBaseAPI` is not thread-safe. It uses `OEM_LSTM_ONLY`, `PSM_SINGLE_LINE`, numeric classification, and a whitelist containing only digits and `/`. This avoids treating unrelated labels or icons as useful OCR output.
 
-OCR reads only the cropped row and returns the first valid `current / target` pair. If it cannot find a valid pair, the overlay reports the recognized text from that crop rather than mixing ratios from other parts of the screen.
+The `eng.traineddata` file is the `tessdata_fast` 4.0.0 English LSTM model. The build downloads it from the upstream repository and verifies its Git blob SHA before packaging. The upstream model data and the Tesseract4Android wrapper are Apache-2.0; the model's `COPYING` text is included in the APK assets at `tessdata/COPYING`.
+
+The attached screenshots place the income counter digits at approximately 83.5–92.5% of screen width and 8.5–16.0% of screen height. Energy is cropped separately at 77.0–84.5% width and 0.5–8.0% height. Both crops were inspected against the supplied screenshots. If the game changes its interface, aspect ratio, or HUD placement, either crop may need recalibration.
+
+The same `Image.Plane` row-by-row extraction pattern used by ScreenTranslation is used to create a tightly packed RGBA bitmap. The frame reader validates pixel format, pixel stride, row stride and buffer length rather than assuming Android's row padding can be represented as a simple padded bitmap width. OCR then receives only the corresponding counter crop.
 
 ## Permissions and Android behaviour
 
@@ -86,11 +91,14 @@ Requirements:
 - Gradle 9.6.0
 - Android Gradle Plugin 9.5.0
 
-Open the `android/` folder in Android Studio or run:
+Before a local build, download and verify the trained data model from the `android/` directory:
 
 ```bash
-gradle --no-daemon :app:assembleDebug
+bash scripts/download_tesseract_model.sh
+gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
+
+The workflow runs the same download script automatically before building. The model binary is intentionally not committed to Git; the script checks its expected Git blob SHA before placing it in `app/src/main/assets/tessdata/`.
 
 Debug APK output:
 
