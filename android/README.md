@@ -11,8 +11,8 @@ HHT Mobile combines an on-screen HHT control panel, a dedicated income OCR crop,
 - Floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, ordered endpoint smoke-test sequence, and one Quit HHT action.
 - Adaptive screen capture through Android MediaProjection.
 - On-device ML Kit Text Recognition with the model bundled in the APK.
-- Income OCR uses a dedicated crop around the `Доход` row in the upper-right game HUD. It no longer scans arbitrary number ratios from the entire screen.
-- The income crop is based on the six supplied 2244×1008 screenshots and uses normalized screen coordinates, then enlarges the cropped row before recognition.
+- Income OCR uses a narrow crop around the numeric `current / target` counter in the upper-right game HUD; the Cyrillic `Доход` label and nearby UI are excluded.
+- Both counters are first recognized at their captured resolution. If ML Kit does not return a valid ratio, HHT retries once with a 2× grayscale/contrast-enhanced crop.
 
 ## Owner Selection tap endpoints
 
@@ -45,7 +45,7 @@ The service uses Android's `AccessibilityService.dispatchGesture()` API to send 
 
 Android now has a separate energy OCR path alongside the existing income OCR:
 
-- Energy is read from its own small crop, based on the desktop reference rectangle `(1235, 8, 245, 65)` in a 1600×900 client.
+- Energy is read from a narrow top-right crop calibrated against the supplied 2244×1008 phone screenshots (`x=77.0–84.5%`, `y=0.5–8.0%` of the captured frame). The crop excludes the adjacent plus and close icons.
 - The crop must contain one unambiguous full `current / maximum` ratio. A lone number, an impossible value where current exceeds maximum, or conflicting ratios are rejected.
 - The full frame must also contain the wide, bright `Открыть магазин` button fingerprint in the bottom-right. This extra visual gate matters because the energy ratio is also visible on the reward screen, before reward cost is deducted.
 - The exact same energy pair must be recognized in two consecutive captured frames before it is stored as confirmed.
@@ -54,13 +54,13 @@ Android now has a separate energy OCR path alongside the existing income OCR:
 - When the energy region and menu fingerprint reappear after the challenge/reward flow, the new value must be confirmed twice before replacing the retained value.
 - The floating HHT panel displays the current energy OCR state separately from income.
 
-**Android crop calibration is still provisional.** The desktop reference rectangle is scaled proportionally to the captured display; it has not yet been compared with a screenshot from the Android device. The visual button detector was checked against the saved 1602×932 desktop screenshots: it detects the event-menu button and rejects the reward/challenge screens shown in those captures. The first phone test must still confirm that the crop and bottom-right button fingerprint line up on the Android display. HHT reports the raw OCR text from the energy crop when it cannot find a valid ratio, which helps adjust the rectangle.
+**The crop coordinates have now been recalibrated from the two attached 2244×1008 phone screenshots.** The income counter crop is `x=83.5–92.5%`, `y=8.5–16.0%`; the energy crop is `x=77.0–84.5%`, `y=0.5–8.0%`. In both cases the number-only crop was checked visually against the supplied images. The bottom-right `Открыть магазин` fingerprint also matches the attached event-menu frame. This does not yet prove that the live MediaProjection frame is pixel-identical to the supplied screenshots; an on-device run with this build is still required. When no energy ratio is found, HHT continues to show the raw recognized text from the crop.
 
 This is energy recognition and retention only. The Android worker does not yet use energy to decide whether to start another cycle; that safety gate belongs to the later OCR-driven automation state machine.
 
 ## OCR calibration notes
 
-The supplied screenshots show the income row at approximately 74.0–93.6% of screen width and 8.9–17.4% of screen height. The crop is calibrated for that HUD layout. If the game changes its interface, aspect ratio, or HUD placement, the crop may need recalibration.
+The attached screenshots place the income counter digits at approximately 83.5–92.5% of screen width and 8.5–16.0% of screen height. Only that numeric part is cropped to avoid the nearby label. If the game changes its interface, aspect ratio, or HUD placement, the crop may need recalibration.
 
 OCR reads only the cropped row and returns the first valid `current / target` pair. If it cannot find a valid pair, the overlay reports the recognized text from that crop rather than mixing ratios from other parts of the screen.
 
