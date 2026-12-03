@@ -14,6 +14,22 @@ class CounterOcrEnergyTest {
     }
 
     @Test
+    fun parsesEnergyRatioFromTheSuppliedPhoneScreenshot() {
+        assertEquals(
+            CounterOcr.CounterValue(538, 700),
+            CounterOcr.parseEnergy("538/700")
+        )
+    }
+
+    @Test
+    fun parsesIncomeRatioFromTheSuppliedPhoneScreenshot() {
+        assertEquals(
+            CounterOcr.CounterValue(0, 2_100),
+            CounterOcr.parseIncome("0/2100")
+        )
+    }
+
+    @Test
     fun parsesRatioWithSpacesAndGroupingSeparators() {
         assertEquals(
             CounterOcr.CounterValue(1_250, 2_000),
