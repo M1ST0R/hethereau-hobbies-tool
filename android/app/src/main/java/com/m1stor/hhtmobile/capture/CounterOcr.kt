@@ -31,27 +31,31 @@ object CounterOcr {
     }
 
     private val incomePattern = Regex(
-        """(?<!\d)(\d[\d\s,.'’]{0,12}|\d)\s*/\s*(\d[\d\s,.'’]{0,12}|\d)(?!\d)"""
+        """(?<![\d/])(\d[\d\s,.'’]{0,12})\s*/\s*(\d[\d\s,.'’]{0,12})(?![\d/])"""
     )
 
+    fun parseIncome(text: String): CounterValue? {
+        val match = incomePattern.find(text) ?: return null
+        val current = match.groupValues[1].filter(Char::isDigit).toIntOrNull()
+        val maximum = match.groupValues[2].filter(Char::isDigit).toIntOrNull()
+        if (current == null || maximum == null ||
+            maximum !in 1..10_000_000 || current !in 0..maximum
+        ) return null
+        return CounterValue(current, maximum)
+    }
+
     fun formatIncome(text: String, english: Boolean = false): String {
-        val match = incomePattern.find(text)
-        if (match == null) {
+        val value = parseIncome(text)
+        if (value == null) {
             val recognized = text.replace(Regex("""\s+"""), " ").trim().take(70)
             return if (recognized.isBlank()) {
                 if (english) "Income not found" else "Доход не найден"
             } else {
-                if (english) "Income not recognized: $recognized"
-                else "Не удалось распознать доход: $recognized"
+                if (english) "Income not recognized: \$recognized"
+                else "Не удалось распознать доход: \$recognized"
             }
         }
 
-        val current = match.groupValues[1].filter(Char::isDigit).toLongOrNull()
-        val target = match.groupValues[2].filter(Char::isDigit).toLongOrNull()
-        if (current == null || target == null || target <= 0L) {
-            return if (english) "Income not recognized" else "Доход не распознан"
-        }
-
-        return "$current/$target"
+        return "\${value.current}/\${value.maximum}"
     }
 }
