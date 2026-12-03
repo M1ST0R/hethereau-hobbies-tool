@@ -56,6 +56,6 @@ object CounterOcr {
             }
         }
 
-        return "\${value.current}/\${value.maximum}"
+        return "${value.current}/${value.maximum}"
     }
 }
