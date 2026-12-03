@@ -51,8 +51,8 @@ object CounterOcr {
             return if (recognized.isBlank()) {
                 if (english) "Income not found" else "Доход не найден"
             } else {
-                if (english) "Income not recognized: \$recognized"
-                else "Не удалось распознать доход: \$recognized"
+                if (english) "Income not recognized: $recognized"
+                else "Не удалось распознать доход: $recognized"
             }
         }
 
