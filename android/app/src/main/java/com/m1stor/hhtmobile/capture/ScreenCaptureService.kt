@@ -25,11 +25,8 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.content.pm.ServiceInfo
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizer
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.m1stor.hhtmobile.AppActions
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ScreenCaptureService : Service() {
@@ -50,9 +47,10 @@ class ScreenCaptureService : Service() {
     private lateinit var imageThread: HandlerThread
     private lateinit var imageHandler: Handler
     private val ocrInFlight = AtomicBoolean(false)
-    private val recognizer: TextRecognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
+    private lateinit var ocrThread: HandlerThread
+    private lateinit var ocrHandler: Handler
+    // Accessed only from ocrHandler; TessBaseAPI is not thread-safe.
+    private var counterRecognizer: TesseractCounterOcr? = null
 
     @Volatile private var paused = false
     @Volatile private var forceNextFrame = true
@@ -95,6 +93,8 @@ class ScreenCaptureService : Service() {
         createNotificationChannel()
         imageThread = HandlerThread("HHT-Mobile-Capture").apply { start() }
         imageHandler = Handler(imageThread.looper)
+        ocrThread = HandlerThread("HHT-Mobile-OCR").apply { start() }
+        ocrHandler = Handler(ocrThread.looper)
 
         val filter = IntentFilter().apply {
             addAction(AppActions.ACTION_SCAN_NOW)
@@ -314,51 +314,67 @@ class ScreenCaptureService : Service() {
         energyBitmap: Bitmap,
         allowRetry: Boolean
     ) {
-        recognizer.process(InputImage.fromBitmap(energyBitmap, 0))
-            .addOnSuccessListener { result ->
-                lastEnergyOcrText = result.text.replace(Regex("""\s+"""), " ").trim().take(80)
-                val reading = CounterOcr.parseEnergy(result.text)
-                if (reading != null && hasOpenShopButtonFingerprint(sourceBitmap)) {
-                    eventMenuEnergyVisible = true
-                    energyMenuMisses = 0
-                    energyNotFoundPublished = false
-                    recordEnergyReading(reading)
-                    energyBitmap.recycle()
-                    sourceBitmap.recycle()
-                    ocrInFlight.set(false)
-                } else if (reading == null && allowRetry &&
-                    retryEnergyRecognition(sourceBitmap, energyBitmap)
-                ) {
-                    return@addOnSuccessListener
+        val queued = ocrHandler.post {
+            val result = runCatching {
+                val recognizer = tesseractCounter()
+                val first = recognizer.recognize(energyBitmap)
+                if (CounterOcr.parseEnergy(first.text) == null && allowRetry) {
+                    val retry = createContrastRetry(energyBitmap)
+                    try {
+                        recognizer.recognize(retry).text
+                    } finally {
+                        retry.recycle()
+                    }
                 } else {
-                    handleEnergyMiss(sourceBitmap, energyBitmap)
+                    first.text
                 }
             }
-            .addOnFailureListener { error ->
-                if (allowRetry && retryEnergyRecognition(sourceBitmap, energyBitmap)) {
-                    return@addOnFailureListener
-                }
-                publishEnergyState(
-                    if (isEnglish()) "Energy OCR error: ${error.javaClass.simpleName}"
-                    else "Ошибка OCR энергии: ${error.javaClass.simpleName}",
-                    confirmed = false,
-                    inEventMenu = eventMenuEnergyVisible
+            energyBitmap.recycle()
+
+            imageHandler.post {
+                result.fold(
+                    onSuccess = { recognizedText ->
+                        lastEnergyOcrText = recognizedText
+                            .replace(Regex("""\\s+"""), " ")
+                            .trim()
+                            .take(80)
+                        val reading = CounterOcr.parseEnergy(recognizedText)
+                        if (reading != null && hasOpenShopButtonFingerprint(sourceBitmap)) {
+                            eventMenuEnergyVisible = true
+                            energyMenuMisses = 0
+                            energyNotFoundPublished = false
+                            recordEnergyReading(reading)
+                            sourceBitmap.recycle()
+                            ocrInFlight.set(false)
+                        } else {
+                            handleEnergyMiss(sourceBitmap)
+                        }
+                    },
+                    onFailure = { error ->
+                        lastEnergyOcrText = ""
+                        publishEnergyState(
+                            if (isEnglish()) "Energy OCR error: ${error.javaClass.simpleName}"
+                            else "Ошибка OCR энергии: ${error.javaClass.simpleName}",
+                            confirmed = false,
+                            inEventMenu = eventMenuEnergyVisible
+                        )
+                        handleEnergyMiss(sourceBitmap)
+                    }
                 )
-                handleEnergyMiss(sourceBitmap, energyBitmap)
             }
+        }
+
+        if (!queued) {
+            energyBitmap.recycle()
+            sourceBitmap.recycle()
+            ocrInFlight.set(false)
+        }
     }
 
-    private fun retryEnergyRecognition(sourceBitmap: Bitmap, currentCrop: Bitmap): Boolean {
-        val retry = try {
-            createContrastRetry(currentCrop)
-        } catch (_: Exception) {
-            null
-        } ?: return false
-
-        currentCrop.recycle()
-        recognizeEnergy(sourceBitmap, retry, allowRetry = false)
-        return true
-    }
+    private fun tesseractCounter(): TesseractCounterOcr =
+        counterRecognizer ?: TesseractCounterOcr(this).also {
+            counterRecognizer = it
+        }
 
     private fun createContrastRetry(source: Bitmap): Bitmap {
         val scaled = Bitmap.createScaledBitmap(
@@ -382,7 +398,7 @@ class ScreenCaptureService : Service() {
         return scaled
     }
 
-    private fun handleEnergyMiss(sourceBitmap: Bitmap, energyBitmap: Bitmap) {
+    private fun handleEnergyMiss(sourceBitmap: Bitmap) {
         pendingEnergy = null
         pendingEnergyMatches = 0
         energyMenuMisses += 1
@@ -416,7 +432,6 @@ class ScreenCaptureService : Service() {
             energyMenuMisses = 0
         }
 
-        energyBitmap.recycle()
         if (eventMenuEnergyVisible) {
             sourceBitmap.recycle()
             ocrInFlight.set(false)
@@ -493,42 +508,46 @@ class ScreenCaptureService : Service() {
     }
 
     private fun recognizeIncome(incomeBitmap: Bitmap, allowRetry: Boolean) {
-        recognizer.process(InputImage.fromBitmap(incomeBitmap, 0))
-            .addOnSuccessListener { result ->
+        val queued = ocrHandler.post {
+            val result = runCatching {
+                val recognizer = tesseractCounter()
+                val first = recognizer.recognize(incomeBitmap)
+                if (CounterOcr.parseIncome(first.text) == null && allowRetry) {
+                    val retry = createContrastRetry(incomeBitmap)
+                    try {
+                        recognizer.recognize(retry).text
+                    } finally {
+                        retry.recycle()
+                    }
+                } else {
+                    first.text
+                }
+            }
+            incomeBitmap.recycle()
+
+            imageHandler.post {
                 val english = getSharedPreferences("hht_mobile", MODE_PRIVATE)
                     .getString("lang", "en") != "ru"
-                if (CounterOcr.parseIncome(result.text) == null && allowRetry &&
-                    retryIncomeRecognition(incomeBitmap)
-                ) {
-                    return@addOnSuccessListener
-                }
-                publishOcr(CounterOcr.formatIncome(result.text, english))
-                incomeBitmap.recycle()
-                ocrInFlight.set(false)
-            }
-            .addOnFailureListener { error ->
-                if (allowRetry && retryIncomeRecognition(incomeBitmap)) {
-                    return@addOnFailureListener
-                }
-                publishOcr(
-                    if (isEnglish()) "OCR error: ${error.javaClass.simpleName}"
-                    else "Ошибка OCR: ${error.javaClass.simpleName}"
+                result.fold(
+                    onSuccess = { recognizedText ->
+                        publishOcr(CounterOcr.formatIncome(recognizedText, english))
+                    },
+                    onFailure = { error ->
+                        publishOcr(
+                            if (english) "OCR error: ${error.javaClass.simpleName}"
+                            else "Ошибка OCR: ${error.javaClass.simpleName}"
+                        )
+                    }
                 )
-                incomeBitmap.recycle()
                 ocrInFlight.set(false)
             }
-    }
+        }
 
-    private fun retryIncomeRecognition(currentCrop: Bitmap): Boolean {
-        val retry = try {
-            createContrastRetry(currentCrop)
-        } catch (_: Exception) {
-            null
-        } ?: return false
-
-        currentCrop.recycle()
-        recognizeIncome(retry, allowRetry = false)
-        return true
+        if (!queued) {
+            incomeBitmap.recycle()
+            publishOcr(if (isEnglish()) "OCR worker is unavailable" else "Поток OCR недоступен")
+            ocrInFlight.set(false)
+        }
     }
 
     private fun cropIncomeRegion(source: Bitmap): Bitmap {
@@ -541,25 +560,56 @@ class ScreenCaptureService : Service() {
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 
+    /**
+     * Copies the RGBA Image.Plane row-by-row into a tightly packed Bitmap.
+     * This avoids relying on row padding being divisible by pixelStride and
+     * validates the buffer layout before copying, following ScreenTranslation's
+     * proven BitmapExtractor approach.
+     */
     private fun imageToBitmap(image: Image): Bitmap {
-        val plane = image.planes.first()
-        val buffer = plane.buffer
+        require(image.format == PixelFormat.RGBA_8888) {
+            "Expected RGBA_8888 frame, received ${image.format}"
+        }
+        val plane = image.planes.firstOrNull()
+            ?: throw IllegalArgumentException("The captured frame has no pixel plane")
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
-        val rowPadding = rowStride - pixelStride * image.width
-        val paddedWidth = image.width + rowPadding / pixelStride
+        require(pixelStride == 4) {
+            "Unsupported RGBA pixel stride: $pixelStride"
+        }
 
-        val padded = Bitmap.createBitmap(
-            paddedWidth,
+        val rowBytes = image.width * pixelStride
+        require(rowStride >= rowBytes) {
+            "Invalid row stride $rowStride for frame width ${image.width}"
+        }
+
+        val source = plane.buffer.duplicate()
+        val requiredBytes = (image.height - 1) * rowStride + rowBytes
+        require(requiredBytes <= source.limit()) {
+            "Image plane is truncated: need $requiredBytes bytes, have ${source.limit()}"
+        }
+
+        val destination = ByteBuffer.allocateDirect(rowBytes * image.height)
+        val row = ByteArray(rowBytes)
+        for (y in 0 until image.height) {
+            source.position(y * rowStride)
+            source.get(row, 0, rowBytes)
+            destination.put(row)
+        }
+        destination.rewind()
+
+        val bitmap = Bitmap.createBitmap(
+            image.width,
             image.height,
             Bitmap.Config.ARGB_8888
         )
-        buffer.rewind()
-        padded.copyPixelsFromBuffer(buffer)
-
-        val output = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
-        if (output !== padded) padded.recycle()
-        return output
+        return try {
+            bitmap.copyPixelsFromBuffer(destination)
+            bitmap
+        } catch (error: Throwable) {
+            bitmap.recycle()
+            throw error
+        }
     }
 
     private fun publishOcr(value: String) {
@@ -640,8 +690,14 @@ class ScreenCaptureService : Service() {
         if (receiverRegistered) {
             try { unregisterReceiver(controlReceiver) } catch (_: Exception) { }
         }
+        if (::ocrHandler.isInitialized && ::ocrThread.isInitialized) {
+            ocrHandler.post {
+                try { counterRecognizer?.close() } catch (_: Exception) { }
+                counterRecognizer = null
+            }
+            ocrThread.quitSafely()
+        }
         if (::imageThread.isInitialized) imageThread.quitSafely()
-        try { recognizer.close() } catch (_: Exception) { }
         super.onDestroy()
     }
 
