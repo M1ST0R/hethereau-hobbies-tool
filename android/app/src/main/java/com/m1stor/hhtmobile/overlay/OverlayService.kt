@@ -266,7 +266,6 @@ class OverlayService : Service() {
             top = 12,
             bold = true
         )
-        tapStatus = label(card, initialTapStatus(savedPoints), 11, "#9EADBF", top = 5)
 
         val tapRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
         pointsButton = btn(t("Configure", "Настроить")) { openPointEditor() }
@@ -277,13 +276,6 @@ class OverlayService : Service() {
         card.addView(tapRow)
         updateTapControls()
 
-        label(
-            card,
-            t("OCR + SAVED TAPS ONLY", "OCR + СОХРАНЁННЫЕ ТОЧКИ"),
-            10,
-            "#6F879D",
-            top = 10
-        )
         card.addView(
             btn(t("Quit HHT", "Выйти из HHT")) { quitAssistant() },
             LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) }
