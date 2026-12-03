@@ -55,6 +55,9 @@ jobs:
           echo "HHT_DEBUG_KEY_ALIAS=$HHT_DEBUG_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "HHT_DEBUG_KEY_PASSWORD=$HHT_DEBUG_KEY_PASSWORD" >> "$GITHUB_ENV"
 
+      - name: Download and verify Tesseract OCR model
+        run: bash android/scripts/download_tesseract_model.sh
+
       - name: Assemble debug APK
         working-directory: android
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
