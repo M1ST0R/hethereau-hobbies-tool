@@ -34,7 +34,7 @@ class ScreenCaptureService : Service() {
     companion object {
         private const val CHANNEL_ID = "hht_screen_capture"
         private const val NOTIFICATION_ID = 7401
-        private const val MIN_FRAME_INTERVAL_MS = 320L
+        private const val BACKGROUND_SCAN_INTERVAL_MS = 7_000L
         private const val ENERGY_PROBE_INTERVAL_MS = 1_400L
         private const val ENERGY_MENU_MISSES_TO_EXIT = 3
     }
@@ -60,8 +60,8 @@ class ScreenCaptureService : Service() {
     // Accessed only from ocrHandler; TessBaseAPI is not thread-safe.
     private var counterRecognizer: TesseractCounterOcr? = null
 
-    @Volatile private var paused = false
     @Volatile private var forceNextFrame = true
+    @Volatile private var forceIncomeNextFrame = false
     @Volatile private var lastOcrAt = 0L
 
     // Energy is visible in the dedicated event-menu HUD region. Keep the last
@@ -78,17 +78,8 @@ class ScreenCaptureService : Service() {
     private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                AppActions.ACTION_SCAN_NOW -> {
-                    forceNextFrame = true
-                    lastEnergyProbeAt = 0L
-                }
-                AppActions.ACTION_PAUSE_CAPTURE -> {
-                    paused = true
-                    getSharedPreferences("hht_mobile", MODE_PRIVATE).edit().putBoolean("capture_paused", true).apply()
-                }
-                AppActions.ACTION_RESUME_CAPTURE -> {
-                    paused = false
-                    getSharedPreferences("hht_mobile", MODE_PRIVATE).edit().putBoolean("capture_paused", false).apply()
+                AppActions.ACTION_SCAN_INCOME_NOW -> {
+                    forceIncomeNextFrame = true
                     forceNextFrame = true
                 }
                 AppActions.ACTION_STOP_CAPTURE -> stopCapture()
@@ -105,9 +96,7 @@ class ScreenCaptureService : Service() {
         ocrHandler = Handler(ocrThread.looper)
 
         val filter = IntentFilter().apply {
-            addAction(AppActions.ACTION_SCAN_NOW)
-            addAction(AppActions.ACTION_PAUSE_CAPTURE)
-            addAction(AppActions.ACTION_RESUME_CAPTURE)
+            addAction(AppActions.ACTION_SCAN_INCOME_NOW)
             addAction(AppActions.ACTION_STOP_CAPTURE)
         }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -176,7 +165,13 @@ class ScreenCaptureService : Service() {
     }
 
     private fun createVirtualDisplay(activeProjection: MediaProjection) {
-        paused = false
+        forceNextFrame = true
+        forceIncomeNextFrame = false
+        lastOcrAt = 0L
+        getSharedPreferences("hht_mobile", MODE_PRIVATE).edit()
+            .putBoolean("energy_in_event_menu", false)
+            .putBoolean("energy_menu_confirmed", false)
+            .apply()
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
@@ -204,11 +199,10 @@ class ScreenCaptureService : Service() {
             null,
             imageHandler
         )
-        getSharedPreferences("hht_mobile", MODE_PRIVATE).edit().putBoolean("capture_paused", false).apply()
         setCaptureActive(true)
         publishOcr(
-            if (isEnglish()) "Capture active · ${width}×${height}"
-            else "Захват активен · ${width}×${height}"
+            if (isEnglish()) "Auto OCR active · every 7 s · ${width}×${height}"
+            else "Автораспознавание активно · каждые 7 с · ${width}×${height}"
         )
     }
 
@@ -278,7 +272,7 @@ class ScreenCaptureService : Service() {
         } ?: return
 
         val now = SystemClock.elapsedRealtime()
-        if (paused || (!forceNextFrame && now - lastOcrAt < MIN_FRAME_INTERVAL_MS)) {
+        if (!forceNextFrame && now - lastOcrAt < BACKGROUND_SCAN_INTERVAL_MS) {
             image.close()
             return
         }
@@ -301,6 +295,14 @@ class ScreenCaptureService : Service() {
 
         if (bitmap == null) {
             ocrInFlight.set(false)
+            return
+        }
+
+        if (forceIncomeNextFrame) {
+            forceIncomeNextFrame = false
+            eventMenuEnergyVisible = false
+            energyMenuMisses = 0
+            processIncomeFrame(bitmap)
             return
         }
 
@@ -606,6 +608,8 @@ class ScreenCaptureService : Service() {
             .putString("last_energy_status", message)
             .putBoolean("energy_confirmed", confirmed || getSharedPreferences("hht_mobile", MODE_PRIVATE)
                 .getBoolean("energy_confirmed", false))
+            .putBoolean("energy_in_event_menu", inEventMenu)
+            .putBoolean("energy_menu_confirmed", confirmed && inEventMenu)
             .apply()
         sendBroadcast(
             Intent(AppActions.ACTION_ENERGY_RESULT)
@@ -666,10 +670,11 @@ class ScreenCaptureService : Service() {
                     onSuccess = { recognition ->
                         val recognizedText = recognition.text
                         val raw = recognizedText.replace(Regex("""\s+"""), " ").trim().take(48).ifBlank { "<empty>" }
+                        val parsedIncome = CounterOcr.parseIncome(recognizedText)
                         val formatted = CounterOcr.formatIncome(recognizedText, english)
                         val diagnostics = "frame=$frameSize crop=$cropSize conf=${recognition.confidence} luma={$cropStats} raw=$raw"
                         Log.i("HHT_OCR", "income $diagnostics")
-                        publishOcr("$formatted\n$diagnostics")
+                        publishOcr("$formatted\n$diagnostics", parsedIncome, recognition.confidence)
                     },
                     onFailure = { error ->
                         Log.e("HHT_OCR", "income OCR failed for frame=$frameSize crop=$cropSize", error)
@@ -752,11 +757,19 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun publishOcr(value: String) {
+    private fun publishOcr(
+        value: String,
+        income: CounterOcr.CounterValue? = null,
+        confidence: Int = -1
+    ) {
         sendBroadcast(
             Intent(AppActions.ACTION_OCR_RESULT)
                 .setPackage(packageName)
                 .putExtra(AppActions.EXTRA_OCR_TEXT, value)
+                .putExtra(AppActions.EXTRA_INCOME_VALID, income != null)
+                .putExtra(AppActions.EXTRA_INCOME_CURRENT, income?.current ?: -1)
+                .putExtra(AppActions.EXTRA_INCOME_MAXIMUM, income?.maximum ?: -1)
+                .putExtra(AppActions.EXTRA_INCOME_CONFIDENCE, confidence)
         )
     }
 
@@ -802,14 +815,14 @@ class ScreenCaptureService : Service() {
     }
 
     private fun setCaptureActive(active: Boolean) {
-        val editor = getSharedPreferences("hht_mobile", MODE_PRIVATE).edit().putBoolean("capture_active", active)
-        if (!active) editor.putBoolean("capture_paused", false)
+        val editor = getSharedPreferences("hht_mobile", MODE_PRIVATE).edit()
+            .putBoolean("capture_active", active)
+        if (!active) editor.putBoolean("assistant_enabled", false)
         editor.apply()
         sendBroadcast(Intent(AppActions.ACTION_CAPTURE_STATE).setPackage(packageName))
     }
 
     private fun stopCapture() {
-        paused = false
         setCaptureActive(false)
         val currentProjection = projection
         projection = null

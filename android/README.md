@@ -7,17 +7,20 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-03
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.2-prototype` (`versionCode = 3`; debug version name has the `-debug` suffix)
+- **Version:** `0.1.3-prototype` (`versionCode = 4`; debug version name has the `-debug` suffix)
 - **Latest validated CI build:** Android prototype APK, run **#277**, commit `e08c2347ecf5fe4b83e9b8f5a2130f0f70c09d22`
 - **CI result:** run #277 unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
 - **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
+- **Capture cadence:** idle OCR runs once every 7 seconds; clicker verification can force an immediate income scan
 - **Automation:** four named endpoint types and a guarded one-pass tap smoke test exist; full OCR-controlled automation is not implemented
-- **Point setup:** a built-in `NTE 20:9 landscape` endpoint profile is included for the screenshot-verified wide layout. Manual calibration is reserved for unsupported display layouts or optional fine-tuning.
+- **Point setup:** the built-in `NTE 20:9 landscape` profile has been physically verified on-device; all four endpoints and the reset-to-default action work.
+- **Background OCR:** idle OCR runs every 7 seconds; the clicker can request an immediate income-only scan after each action.
+- **Clicker:** guarded Shop → Hammer loop is implemented. Each hit is followed by OCR confirmation; Exit and Claim remain manual until P2.
 
 ## Included
 
 - Bilingual (English/Russian) onboarding and control screens.
-- Draggable floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, ordered tap smoke test, and one Quit HHT action.
+- Draggable floating HHT panel with background OCR metrics, endpoint editing, individual endpoint test, and a guarded clicker Start/Stop control.
 - User-approved Android MediaProjection capture in a visible foreground service.
 - Dynamic capture resizing through `MediaProjection.Callback.onCapturedContentResize()`; the virtual display and ImageReader surface follow the selected content size.
 - On-device Tesseract 5 OCR through Tesseract4Android 4.9.0, using one persistent engine instance on a dedicated worker thread.
@@ -25,6 +28,8 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - OCR diagnostics in the floating panel and Android logcat.
 - Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
 - A versioned built-in endpoint profile packaged in APK assets, with optional user overrides stored in app-private SharedPreferences.
+- Idle OCR throttled to one scan every 7 seconds, with explicit forced income reads for clicker verification.
+- Guarded clicker: opens Shop, waits 3 seconds for the game countdown, confirms the starting income twice, then issues one Hammer tap per confirmed income increase.
 - A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
 
 ## Important: choose app/window capture, not full-display capture
@@ -56,7 +61,7 @@ The two screenshots in the latest device test are the current reference examples
 
 When the game leaves the event menu, the last confirmed energy value is retained. The test panel showed `538/700` retained while the income gameplay screen was active.
 
-The confidence score is Tesseract's `meanConfidence()` value on a 0–100 scale. It is currently diagnostic only; it is **not yet a confidence threshold or an automation safety gate**. In particular, the income example `0/2100` was read correctly despite confidence 11. The future clicker must confirm income across repeated reads and must not rely on one low-confidence result.
+The confidence score is Tesseract's `meanConfidence()` value on a 0–100 scale. The clicker rejects readings below 8 and requires two matching parsed values. The observed `0/2100` sample had confidence 11 and remains acceptable only because the value must also be confirmed by a second reading.
 
 ## OCR engine and image processing
 
@@ -113,7 +118,7 @@ Income-specific rules:
 - Parse the income crop separately from energy.
 - Reject impossible values where current exceeds maximum.
 - A missing income row on the event-menu screen is expected and should not be treated as a failed gameplay read.
-- A repeated-read confirmation and minimum confidence policy still need to be added before income can drive automated taps.
+- The P1 clicker applies an 8/100 minimum confidence and two matching readings before and after each Hammer tap.
 
 ### OCR diagnostics
 
@@ -172,7 +177,9 @@ Reference point centers (approximate, derived from the supplied images):
 
 The result screen also contains a separate `Выйти` button. The built-in `Exit` endpoint deliberately targets the top-left in-game exit icon from the gameplay frame; `Claim` targets only `Получить`. The result-screen `Выйти` control is not substituted for either endpoint.
 
-These are initial coordinate estimates, not yet device-verified tap results. The Shop button sits close to the bottom edge in its reference frame, so its first individual test is especially important. Verify each endpoint separately before running the old one-pass sequence. Do not treat successful Android gesture dispatch as proof that the game accepted the tap.
+All four endpoints were subsequently verified on the user's device on 2026-12-03. The user also confirmed that `Defaults / Сброс` restores all four markers to the correct positions. The Shop target remains close to the bottom edge, so future profiles must preserve its verified safe hit area.
+
+A completed Android gesture confirms that Android dispatched the input; the clicker separately checks that the income counter increased before issuing the next Hammer tap.
 
 ### Android point storage and user overrides
 
@@ -231,7 +238,7 @@ One device reported an Android warning when installing the sideloaded APK. The a
 
 ## Roadmap
 
-The first built-in endpoint profile is now implemented for the screenshot-verified 20:9 landscape layout. The next development stage is **P1 — the guarded clicker**. It must not blindly tap on timers alone.
+P0 has been physically verified and P1 guarded clicking is implemented. The next stage is **P2 — the complete OCR state machine**. It must not blindly tap on timers alone.
 
 ### P0 — Built-in endpoint profiles — implemented for the first layout
 
@@ -247,26 +254,38 @@ Implemented:
 - User-edited positions take precedence; Reset restores the built-in profile.
 - The first profile assumes NTE fills the display. Arbitrary app-window offsets are not inferred from MediaProjection dimensions.
 
-Remaining P0 validation:
+P0 validation completed on the user's device on 2026-12-03:
 
-- Test the four points individually on the actual device, especially Shop near the bottom edge.
-- Confirm that the actual device display and selected NTE window share the assumed full-display coordinate space.
-- Add more profiles only after reference points are individually verified.
+- Shop, Hammer, Exit, and Claim all tapped their intended targets.
+- The user tested `Defaults / Сброс`; all four built-in markers returned to the correct positions.
+- The first profile remains limited to the supported 20:9 landscape display and assumes that NTE occupies the full display.
 
 **Reference material:** the three 2026-12-03 screenshots show the event-menu Shop button, gameplay Hammer and top-left Exit controls, and the result-screen Claim button.
 
-### P1 — Guarded clicker
+### P1 — Guarded clicker — implemented
 
-Implement one-shot taps first, then the repeated Hammer loop:
+- Main app home now has one large HHT ON/OFF button and a reminder to choose the NTE app window in Android's capture picker, not the entire display.
+- Idle OCR runs in the background once every **7 seconds**. There are no scan Pause/Stop buttons; switching HHT off ends capture.
+- The floating panel shows counter status, endpoint editing/testing, and a guarded clicker Start/Stop control.
+- The clicker waits 3,000 ms after Shop for the game's startup countdown, then confirms income with two OCR readings.
+- It taps Hammer one time, waits 1,400 ms for the animation, then forces a fresh income-only scan.
+- It requires the income to increase and confirms the new value twice before sending another Hammer tap.
+- It stops at the income target or on uncertain/contradictory OCR or repeated lack of progress.
+- It does not yet tap Exit or Claim. Those are P2.
 
-1. Confirm the current screen state.
-2. Dispatch exactly one tap.
-3. Wait for Android's gesture callback.
-4. Wait for the game animation/transition.
-5. Capture and inspect a new frame.
-6. Continue only if the expected state/counter change is confirmed.
+### P2 — Owner Selection state machine — next
 
-The repeated Hammer loop must support Pause and Stop, prevent overlapping gestures, and slow down near the income target. A low-confidence or contradictory OCR result must stop the loop rather than trigger another blind tap.
+Build the remaining flow as explicit states:
+
+`EVENT_MENU → SHOP_OPENING → SHOP_READY → INCOME_LOOP → EXITING_SHOP → REWARD_SCREEN → CLAIMING → VERIFY_RETURN`
+
+- Read and confirm energy in the event menu before starting.
+- Verify the Shop screen and startup countdown completion.
+- Use the guarded Hammer loop and one-hit/one-scan precision near the target.
+- Tap Exit only after the income target is reached and the reward transition is confirmed.
+- Tap Claim only when the reward screen is confirmed.
+- Verify that the flow returned to the expected event-menu state and refresh energy.
+- On any unexpected screen, missing endpoint, low-confidence OCR, or failed gesture, stop and report the reason instead of guessing.
 
 ### P2 — Owner Selection state machine
 

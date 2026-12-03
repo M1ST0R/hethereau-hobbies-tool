@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.m1stor.hhtmobile.AppActions
 import com.m1stor.hhtmobile.capture.ScreenCaptureService
+import com.m1stor.hhtmobile.capture.CounterOcr
 import com.m1stor.hhtmobile.taps.TapAccessibilityService
 import com.m1stor.hhtmobile.taps.TapEndpoint
 import com.m1stor.hhtmobile.taps.TapPoint
@@ -36,23 +37,51 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class OverlayService : Service() {
+    private enum class ClickerState {
+        IDLE,
+        OPENING_SHOP,
+        CONFIRMING_INCOME,
+        HAMMERING,
+        VERIFYING_HIT
+    }
+
+    private companion object {
+        const val CLICKER_SCAN_RETRY_DELAY_MS = 450L
+        const val CLICKER_SCAN_TIMEOUT_MS = 2_000L
+        const val CLICKER_MIN_OCR_CONFIDENCE = 8
+        const val CLICKER_INITIAL_READ_ATTEMPTS = 8
+        const val CLICKER_HIT_READ_ATTEMPTS = 5
+        const val CLICKER_REQUIRED_MATCHES = 2
+    }
+
     private lateinit var wm: WindowManager
     private var view: View? = null
     private var pointEditorView: FrameLayout? = null
     private var pointEditorParams: WindowManager.LayoutParams? = null
     private var tapDebugMarkerView: View? = null
     private var registered = false
-    private var paused = false
     private var params: WindowManager.LayoutParams? = null
     private var metrics: TextView? = null
     private var energyMetrics: TextView? = null
     private var status: TextView? = null
-    private var pauseBtn: Button? = null
-    private var scanButton: Button? = null
     private var pointsButton: Button? = null
     private var testEndpointButton: Button? = null
+    private var clickerButton: Button? = null
     private var tapStatus: TextView? = null
     private var selectedEndpoint = TapEndpoint.SHOP
+
+    private val clickerHandler = Handler(Looper.getMainLooper())
+    private var clickerRunning = false
+    private var clickerState = ClickerState.IDLE
+    private var clickerGeneration = 0
+    private var clickerAwaitingOcr = false
+    private var clickerScanTimeout: Runnable? = null
+    private var clickerCandidate: CounterOcr.CounterValue? = null
+    private var clickerCandidateMatches = 0
+    private var clickerLastConfirmed: CounterOcr.CounterValue? = null
+    private var clickerReadAttempts = 0
+    private var clickerScreenWidth = 0
+    private var clickerScreenHeight = 0
 
     private val prefs by lazy { getSharedPreferences("hht_mobile", MODE_PRIVATE) }
     private val ru get() = prefs.getString("lang", "en") == "ru"
@@ -67,12 +96,23 @@ class OverlayService : Service() {
                         ?: t("Income not found", "Доход не найден")
                     prefs.edit().putString("last_ocr_readout", value).apply()
                     metrics?.text = value
-                    status?.text = t("Income crop checked", "Область дохода проверена")
+                    status?.text = t("AUTO OCR · every 7 s", "АВТОСКАН · раз в 7 с")
+                    handleClickerOcr(intent)
                 }
                 AppActions.ACTION_ENERGY_RESULT -> {
                     val value = intent.getStringExtra(AppActions.EXTRA_ENERGY_TEXT)
                         ?: t("Energy status unavailable", "Статус энергии недоступен")
-                    prefs.edit().putString("last_energy_status", value).apply()
+                    val inEventMenu = intent.getBooleanExtra(
+                        AppActions.EXTRA_ENERGY_IN_EVENT_MENU, false
+                    )
+                    val confirmed = intent.getBooleanExtra(
+                        AppActions.EXTRA_ENERGY_CONFIRMED, false
+                    )
+                    prefs.edit()
+                        .putString("last_energy_status", value)
+                        .putBoolean("energy_in_event_menu", inEventMenu)
+                        .putBoolean("energy_menu_confirmed", confirmed && inEventMenu)
+                        .apply()
                     energyMetrics?.text = value
                 }
                 AppActions.ACTION_CAPTURE_STATE -> updateCaptureControls()
@@ -99,7 +139,6 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        paused = prefs.getBoolean("capture_paused", false)
         val filter = IntentFilter().apply {
             addAction(AppActions.ACTION_OCR_RESULT)
             addAction(AppActions.ACTION_ENERGY_RESULT)
@@ -211,49 +250,12 @@ class OverlayService : Service() {
         val captureActive = prefs.getBoolean("capture_active", false)
         status = label(
             card,
-            if (captureActive) t("Capture active", "Захват активен")
-            else t("Capture stopped · last reading kept", "Захват остановлен · последние данные сохранены"),
+            if (captureActive) t("AUTO OCR · every 7 s", "АВТОСКАН · раз в 7 с")
+            else t("Capture is off", "Захват выключен"),
             11,
             "#9EADBF",
             top = 9
         )
-
-        val captureRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        scanButton = btn(if (captureActive) t("Scan", "Скан") else t("Start", "Старт")) {
-            if (prefs.getBoolean("capture_active", false)) {
-                sendCapture(AppActions.ACTION_SCAN_NOW)
-                status?.text = t("Scan requested", "Запрошен скан")
-            } else {
-                requestCaptureFromOverlay()
-            }
-        }
-        captureRow.addView(scanButton, weight())
-        paused = prefs.getBoolean("capture_paused", false)
-        pauseBtn = btn(if (paused) t("Resume", "Продолжить") else t("Pause", "Пауза")) {
-            paused = !paused
-            prefs.edit().putBoolean("capture_paused", paused).apply()
-            sendCapture(if (paused) AppActions.ACTION_PAUSE_CAPTURE else AppActions.ACTION_RESUME_CAPTURE)
-            pauseBtn?.text = if (paused) t("Resume", "Продолжить") else t("Pause", "Пауза")
-            status?.text = if (paused) t("OCR paused", "OCR на паузе") else t("OCR resumed", "OCR продолжен")
-        }
-        pauseBtn?.isEnabled = captureActive
-        captureRow.addView(pauseBtn, weight())
-        captureRow.addView(
-            btn(t("Stop", "Стоп")) {
-                paused = false
-                prefs.edit().putBoolean("capture_active", false).putBoolean("capture_paused", false).apply()
-                sendCapture(AppActions.ACTION_STOP_CAPTURE)
-                scanButton?.text = t("Start", "Старт")
-                pauseBtn?.text = t("Pause", "Пауза")
-                pauseBtn?.isEnabled = false
-                status?.text = t(
-                    "Capture stopped · last reading kept",
-                    "Захват остановлен · последние данные сохранены"
-                )
-            },
-            weight()
-        )
-        card.addView(captureRow)
 
         val savedPoints = TapPointStore.load(this)
         selectedEndpoint = TapEndpoint.required.firstOrNull { it !in savedPoints }
@@ -272,14 +274,25 @@ class OverlayService : Service() {
         tapRow.addView(pointsButton, weight())
         testEndpointButton = btn(t("Test: Shop", "Тест: Магазин")) { testSelectedEndpoint() }
         tapRow.addView(testEndpointButton, weight())
-        tapRow.addView(btn(t("Run tap sequence", "Проверить цикл")) { testEndpointSequence() }, weight())
+        clickerButton = btn(t("Start clicker", "Запустить кликер")) {
+            if (clickerRunning) {
+                finishClicker(false, t("Clicker stopped by user", "Кликер остановлен пользователем"))
+            } else {
+                startClicker()
+            }
+        }
+        tapRow.addView(clickerButton, weight())
         card.addView(tapRow)
-        updateTapControls()
-
-        card.addView(
-            btn(t("Quit HHT", "Выйти из HHT")) { quitAssistant() },
-            LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) }
+        tapStatus = label(
+            card,
+            prefs.getString("tap_sequence_status", null)
+                ?.takeIf { it.isNotBlank() }
+                ?: initialTapStatus(savedPoints),
+            11,
+            "#9EADBF",
+            top = 8
         )
+        updateTapControls()
 
         val layout = params ?: WindowManager.LayoutParams(
             dp(54),
@@ -312,8 +325,8 @@ class OverlayService : Service() {
         if (TapPointStore.isUsingBuiltInProfile(this)) {
             val profile = TapPointStore.profileLabel(this) ?: "NTE"
             return t(
-                "Built-in profile loaded: $profile · verify each endpoint individually",
-                "Загружен встроенный профиль: $profile · проверь каждую точку отдельно"
+                "Built-in profile active: $profile",
+                "Встроенный профиль активен: $profile"
             )
         }
         return t("All ${TapEndpoint.required.size} endpoints configured · test them individually", "Все ${TapEndpoint.required.size} точки заданы · проверь каждую отдельно")
@@ -330,11 +343,22 @@ class OverlayService : Service() {
             "Test: ${selectedEndpoint.label(true)}",
             "Тест: ${selectedEndpoint.label(false)}"
         )
-        val running = TapAccessibilityService.isRunning() ||
+        val running = clickerRunning || TapAccessibilityService.isRunning() ||
             prefs.getBoolean("tap_sequence_running", false)
         testEndpointButton?.isEnabled = points.containsKey(selectedEndpoint) && !running
-        tapStatus?.text = if (running) {
-            t("Testing an endpoint…", "Проверяю точку…")
+        pointsButton?.isEnabled = !running
+        clickerButton?.text = if (clickerRunning) {
+            t("Stop clicker", "Остановить кликер")
+        } else {
+            t("Start clicker", "Запустить кликер")
+        }
+        clickerButton?.isEnabled = clickerRunning || !running
+        tapStatus?.text = if (clickerRunning) {
+            prefs.getString("tap_sequence_status", null)
+                ?.takeIf { it.isNotBlank() }
+                ?: t("Clicker is running…", "Кликер работает…")
+        } else if (running) {
+            t("Tap action in progress…", "Выполняется нажатие…")
         } else {
             prefs.getString("tap_sequence_status", null)
                 ?.takeIf { it.isNotBlank() }
@@ -668,123 +692,321 @@ class OverlayService : Service() {
         panel()
     }
 
-    private fun testEndpointSequence() {
-        if (TapAccessibilityService.isRunning()) {
-            tapStatus?.text = t("A tap sequence is already running", "Последовательность уже выполняется")
+    private fun startClicker() {
+        if (clickerRunning) return
+        if (!prefs.getBoolean("capture_active", false)) {
+            tapStatus?.text = t("Turn HHT on first", "Сначала включи HHT")
             return
         }
-        try {
-            val savedPoints = TapPointStore.load(this)
-            val points = TapEndpoint.required.map { endpoint ->
-                savedPoints[endpoint] ?: run {
-                    tapStatus?.text = t("Configure all endpoints first", "Сначала настрой все точки")
-                    openPointEditor()
-                    return
-                }
-            }
-            if (!TapAccessibilityService.isEnabled(this) || !TapAccessibilityService.isConnected()) {
-                tapStatus?.text = t("Enable and connect HHT Tap Control first", "Сначала включи и подключи HHT Tap Control")
-                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
-                return
-            }
-            val display = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(display)
-            val aspect = display.widthPixels.toFloat() / display.heightPixels.toFloat()
-            if (points.any { abs(it.aspectRatio - aspect) > 0.12f }) {
-                tapStatus?.text = t("Screen orientation changed. Re-add the endpoints.", "Ориентация изменилась. Добавь точки заново.")
-                return
-            }
-            val dialog = android.app.AlertDialog.Builder(this)
-                .setTitle(t("Test endpoint sequence", "Проверка последовательности"))
-                .setMessage(t("This taps Shop → Hammer (once) → Exit → Claim reward. It is not the OCR-controlled full automation loop. Continue only while the Owner Selection screen is open.", "Будут нажаты Магазин → Молоток (один раз) → Выход → Получить. Это не полный OCR-цикл. Запускай только на экране «Подборка владельца»."))
-                .setNegativeButton(t("Cancel", "Отмена"), null)
-                .setPositiveButton(t("Run", "Запустить")) { dialogInterface, _ ->
-                    // Dismiss the confirmation window first. A SAW dialog can
-                    // remain in the compositor for a frame after dismiss().
-                    dialogInterface.dismiss()
-                    Handler(Looper.getMainLooper()).post {
-                        try {
-                            hideAssistantOverlaysForTap()
-                            publishTapState(
-                                true,
-                                t("Preparing sequence…", "Подготавливаю последовательность…")
-                            )
-                            // Give WindowManager/compositor time to remove every
-                            // HHT overlay before the first injected game touch.
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                startEndpointSequence(
-                                    points,
-                                    display.widthPixels,
-                                    display.heightPixels
-                                )
-                            }, 450L)
-                        } catch (error: Exception) {
-                            val result = t(
-                                "Sequence setup error: ${error.javaClass.simpleName}",
-                                "Ошибка подготовки последовательности: ${error.javaClass.simpleName}"
-                            )
-                            panel()
-                            tapStatus?.text = result
-                            publishTapState(false, result)
-                        }
-                    }
-                }
-                .create()
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        if (!prefs.getBoolean("energy_in_event_menu", false) ||
+            !prefs.getBoolean("energy_menu_confirmed", false)
+        ) {
+            tapStatus?.text = t(
+                "Open the Owner Selection event menu and wait for energy confirmation",
+                "Открой меню «Подборка владельца» и дождись подтверждения энергии"
+            )
+            return
+        }
+        if (!TapAccessibilityService.isEnabled(this) || !TapAccessibilityService.isConnected()) {
+            tapStatus?.text = t(
+                "Enable and connect HHT Tap Control first",
+                "Сначала включи и подключи HHT Tap Control"
+            )
             try {
-                dialog.show()
-            } catch (error: Exception) {
-                tapStatus?.text = t("Could not show test confirmation: ${error.javaClass.simpleName}", "Не удалось показать подтверждение теста: ${error.javaClass.simpleName}")
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { }
+            return
+        }
+
+        val points = TapPointStore.load(this)
+        val missing = listOf(TapEndpoint.SHOP, TapEndpoint.HAMMER)
+            .filterNot { points.containsKey(it) }
+        if (missing.isNotEmpty()) {
+            tapStatus?.text = t(
+                "Missing clicker endpoints: ${missing.joinToString { it.label(true) }}",
+                "Не заданы точки кликера: ${missing.joinToString { it.label(false) }}"
+            )
+            return
+        }
+
+        val display = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(display)
+        clickerScreenWidth = display.widthPixels
+        clickerScreenHeight = display.heightPixels
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(t("Start guarded clicker?", "Запустить защищённый кликер?"))
+            .setMessage(
+                t(
+                    "HHT will open the shop, wait about 3 seconds for the game countdown, then tap Hammer one time at a time. Each income increase must be confirmed by two OCR reads. The clicker stops at the target or on uncertain OCR. Exit and Claim remain manual for now.",
+                    "HHT откроет магазин, подождёт около 3 секунд игрового отсчёта, затем будет нажимать молоток по одному разу. Каждый прирост дохода должен подтвердиться двумя чтениями OCR. При достижении цели или сомнительном распознавании кликер остановится. Выход и получение награды пока вручную."
+                )
+            )
+            .setNegativeButton(t("Cancel", "Отмена"), null)
+            .setPositiveButton(t("Start", "Запустить")) { dialogInterface, _ ->
+                dialogInterface.dismiss()
+                Handler(Looper.getMainLooper()).post { beginClicker() }
             }
+            .create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        try {
+            dialog.show()
         } catch (error: Exception) {
-            tapStatus?.text = t("Test setup error: ${error.javaClass.simpleName}", "Ошибка подготовки теста: ${error.javaClass.simpleName}")
+            tapStatus?.text = t(
+                "Could not show clicker confirmation: ${error.javaClass.simpleName}",
+                "Не удалось показать подтверждение кликера: ${error.javaClass.simpleName}"
+            )
         }
     }
 
-    private fun startEndpointSequence(
-        points: List<TapPoint>,
-        screenWidth: Int,
-        screenHeight: Int
-    ) {
-        try {
-            val started = TapAccessibilityService.runPoints(
-                points,
-                screenWidth,
-                screenHeight
-            ) { success, message ->
-                val result = if (success) {
-                    t(
-                        "All ${points.size} Android gestures were dispatched; game response is not verified. $message",
-                        "Android отправил все жесты (${points.size}); реакция игры не подтверждена. $message"
-                    )
+    private fun beginClicker() {
+        if (clickerRunning) return
+        clickerRunning = true
+        clickerState = ClickerState.OPENING_SHOP
+        clickerGeneration += 1
+        clickerAwaitingOcr = false
+        clickerCandidate = null
+        clickerCandidateMatches = 0
+        clickerLastConfirmed = null
+        clickerReadAttempts = 0
+
+        hideAssistantOverlaysForTap()
+        publishTapState(true, t("Opening shop…", "Открываю магазин…"))
+        dispatchClickerEndpoint(TapEndpoint.SHOP) {
+            if (!clickerRunning) return@dispatchClickerEndpoint
+            clickerState = ClickerState.CONFIRMING_INCOME
+            clickerCandidate = null
+            clickerCandidateMatches = 0
+            clickerReadAttempts = 0
+            restorePanelAfterTap(t("Waiting for the game to start…", "Ожидаю начала игры…"))
+            requestClickerIncomeScan()
+        }
+    }
+
+    private fun dispatchClickerEndpoint(endpoint: TapEndpoint, onCompleted: () -> Unit) {
+        if (!clickerRunning) return
+        val point = TapPointStore.load(this)[endpoint]
+        if (point == null) {
+            finishClicker(
+                false,
+                t("Missing endpoint: ${endpoint.label(true)}", "Не задана точка: ${endpoint.label(false)}")
+            )
+            return
+        }
+
+        val started = TapAccessibilityService.runPoints(
+            listOf(point),
+            clickerScreenWidth,
+            clickerScreenHeight
+        ) { success, message ->
+            if (!clickerRunning) return@runPoints
+            if (!success) {
+                finishClicker(
+                    false,
+                    t("Clicker tap failed: $message", "Нажатие кликера не выполнено: $message")
+                )
+            } else {
+                onCompleted()
+            }
+        }
+        if (!started) {
+            finishClicker(
+                false,
+                t(
+                    "Android could not start the ${endpoint.label(true)} gesture",
+                    "Android не смог запустить нажатие «${endpoint.label(false)}»"
+                )
+            )
+        }
+    }
+
+    private fun requestClickerIncomeScan() {
+        if (!clickerRunning || clickerAwaitingOcr) return
+        if (!prefs.getBoolean("capture_active", false)) {
+            finishClicker(false, t("Screen capture stopped", "Захват экрана остановлен"))
+            return
+        }
+
+        clickerReadAttempts += 1
+        clickerAwaitingOcr = true
+        val generation = clickerGeneration
+        val timeout = Runnable {
+            if (clickerRunning && clickerGeneration == generation && clickerAwaitingOcr) {
+                clickerAwaitingOcr = false
+                scheduleClickerScanRetry(t("OCR response timed out", "Не дождался ответа OCR"))
+            }
+        }
+        clickerScanTimeout = timeout
+        clickerHandler.postDelayed(timeout, CLICKER_SCAN_TIMEOUT_MS)
+        sendCapture(AppActions.ACTION_SCAN_INCOME_NOW)
+    }
+
+    private fun handleClickerOcr(intent: Intent) {
+        if (!clickerRunning || !clickerAwaitingOcr) return
+        clickerScanTimeout?.let { clickerHandler.removeCallbacks(it) }
+        clickerScanTimeout = null
+        clickerAwaitingOcr = false
+
+        val valid = intent.getBooleanExtra(AppActions.EXTRA_INCOME_VALID, false)
+        val current = intent.getIntExtra(AppActions.EXTRA_INCOME_CURRENT, -1)
+        val maximum = intent.getIntExtra(AppActions.EXTRA_INCOME_MAXIMUM, -1)
+        val confidence = intent.getIntExtra(AppActions.EXTRA_INCOME_CONFIDENCE, -1)
+        if (!valid || current < 0 || maximum <= 0 || confidence < CLICKER_MIN_OCR_CONFIDENCE) {
+            clickerCandidate = null
+            clickerCandidateMatches = 0
+            scheduleClickerScanRetry(
+                t("Income OCR is uncertain (confidence $confidence)", "Доход распознан неуверенно (точность $confidence)")
+            )
+            return
+        }
+
+        val reading = CounterOcr.CounterValue(current, maximum)
+        when (clickerState) {
+            ClickerState.CONFIRMING_INCOME -> {
+                updateClickerCandidate(reading)
+                if (clickerCandidateMatches >= CLICKER_REQUIRED_MATCHES) {
+                    clickerLastConfirmed = reading
+                    clickerCandidate = null
+                    clickerCandidateMatches = 0
+                    clickerReadAttempts = 0
+                    if (reading.current >= reading.maximum) {
+                        finishClicker(
+                            true,
+                            t(
+                                "Income target already reached: ${reading.current}/${reading.maximum}",
+                                "Цель по доходу уже достигнута: ${reading.current}/${reading.maximum}"
+                            )
+                        )
+                    } else {
+                        startClickerHammer()
+                    }
                 } else {
-                    t("Sequence failed: $message", "Последовательность прервана: $message")
+                    scheduleClickerScanRetry(t("Confirming initial income…", "Подтверждаю начальный доход…"))
                 }
-                publishTapState(false, result)
-                restorePanelAfterTap(result)
             }
 
-            if (started) {
-                publishTapState(true, t("Running endpoint sequence…", "Выполняю последовательность…"))
-            } else {
-                val result = t(
-                    "Could not start sequence. Check Accessibility service and retry.",
-                    "Не удалось запустить последовательность. Проверь службу специальных возможностей и повтори."
-                )
-                panel()
-                tapStatus?.text = result
-                publishTapState(false, result)
+            ClickerState.VERIFYING_HIT -> {
+                val previous = clickerLastConfirmed
+                if (previous == null || reading.maximum != previous.maximum ||
+                    reading.current < previous.current
+                ) {
+                    finishClicker(
+                        false,
+                        t(
+                            "Income reading changed unexpectedly; clicker stopped",
+                            "Показания дохода изменились непредсказуемо; кликер остановлен"
+                        )
+                    )
+                    return
+                }
+
+                if (reading.current == previous.current) {
+                    clickerCandidate = null
+                    clickerCandidateMatches = 0
+                    scheduleClickerScanRetry(t("Waiting for income to increase…", "Ожидаю увеличения дохода…"))
+                    return
+                }
+
+                updateClickerCandidate(reading)
+                if (clickerCandidateMatches >= CLICKER_REQUIRED_MATCHES) {
+                    clickerLastConfirmed = reading
+                    clickerCandidate = null
+                    clickerCandidateMatches = 0
+                    clickerReadAttempts = 0
+                    if (reading.current >= reading.maximum) {
+                        finishClicker(
+                            true,
+                            t(
+                                "Income target reached: ${reading.current}/${reading.maximum}. Exit and Claim are still manual.",
+                                "Цель по доходу достигнута: ${reading.current}/${reading.maximum}. Выход и получение награды пока вручную."
+                            )
+                        )
+                    } else {
+                        startClickerHammer()
+                    }
+                } else {
+                    scheduleClickerScanRetry(t("Confirming income increase…", "Подтверждаю прирост дохода…"))
+                }
             }
-        } catch (error: Exception) {
-            val result = t(
-                "Sequence error: ${error.javaClass.simpleName}",
-                "Ошибка последовательности: ${error.javaClass.simpleName}"
-            )
-            panel()
-            tapStatus?.text = result
-            publishTapState(false, result)
+
+            else -> Unit
         }
+    }
+
+    private fun updateClickerCandidate(reading: CounterOcr.CounterValue) {
+        if (clickerCandidate == reading) {
+            clickerCandidateMatches += 1
+        } else {
+            clickerCandidate = reading
+            clickerCandidateMatches = 1
+        }
+    }
+
+    private fun scheduleClickerScanRetry(reason: String) {
+        val maxAttempts = if (clickerState == ClickerState.CONFIRMING_INCOME) {
+            CLICKER_INITIAL_READ_ATTEMPTS
+        } else {
+            CLICKER_HIT_READ_ATTEMPTS
+        }
+        if (clickerReadAttempts >= maxAttempts) {
+            val message = if (clickerState == ClickerState.VERIFYING_HIT) {
+                t(
+                    "No confirmed income increase after Hammer. Clicker stopped safely.",
+                    "После удара молотком прирост дохода не подтверждён. Кликер безопасно остановлен."
+                )
+            } else {
+                t(
+                    "Could not confirm the starting income. Clicker stopped: $reason",
+                    "Не удалось подтвердить начальный доход. Кликер остановлен: $reason"
+                )
+            }
+            finishClicker(false, message)
+            return
+        }
+
+        val generation = clickerGeneration
+        clickerHandler.postDelayed({
+            if (clickerRunning && clickerGeneration == generation) {
+                requestClickerIncomeScan()
+            }
+        }, CLICKER_SCAN_RETRY_DELAY_MS)
+    }
+
+    private fun startClickerHammer() {
+        if (!clickerRunning) return
+        clickerState = ClickerState.HAMMERING
+        hideAssistantOverlaysForTap()
+        publishTapState(true, t("Hammer · one verified hit at a time", "Молоток · по одному подтверждённому удару"))
+        dispatchClickerEndpoint(TapEndpoint.HAMMER) {
+            if (!clickerRunning) return@dispatchClickerEndpoint
+            clickerState = ClickerState.VERIFYING_HIT
+            clickerCandidate = null
+            clickerCandidateMatches = 0
+            clickerReadAttempts = 0
+            restorePanelAfterTap(t("Checking income increase…", "Проверяю прирост дохода…"))
+            requestClickerIncomeScan()
+        }
+    }
+
+    private fun finishClicker(
+        success: Boolean,
+        message: String,
+        restorePanel: Boolean = true
+    ) {
+        if (!clickerRunning && clickerState == ClickerState.IDLE) return
+        clickerRunning = false
+        clickerState = ClickerState.IDLE
+        clickerGeneration += 1
+        clickerAwaitingOcr = false
+        clickerScanTimeout?.let { clickerHandler.removeCallbacks(it) }
+        clickerScanTimeout = null
+        clickerCandidate = null
+        clickerCandidateMatches = 0
+        prefs.edit().putBoolean("clicker_last_result_success", success).apply()
+        TapAccessibilityService.stopPoints()
+        publishTapState(false, message)
+        if (restorePanel) restorePanelAfterTap(message)
     }
 
     private fun testSelectedEndpoint() {
@@ -892,10 +1114,9 @@ class OverlayService : Service() {
         metrics = null
         energyMetrics = null
         status = null
-        pauseBtn = null
-        scanButton = null
         pointsButton = null
         testEndpointButton = null
+        clickerButton = null
         tapStatus = null
     }
 
@@ -1014,10 +1235,9 @@ class OverlayService : Service() {
         metrics = null
         energyMetrics = null
         status = null
-        pauseBtn = null
-        scanButton = null
         pointsButton = null
         testEndpointButton = null
+        clickerButton = null
         tapStatus = null
         bubble()
     }
@@ -1142,33 +1362,12 @@ class OverlayService : Service() {
         }
     }
 
-    private fun requestCaptureFromOverlay() {
-        val launch = Intent(this, com.m1stor.hhtmobile.MainActivity::class.java).apply {
-            action = AppActions.ACTION_REQUEST_CAPTURE
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-        }
-        try {
-            startActivity(launch)
-        } catch (_: Exception) {
-            status?.text = t("Open HHT to start screen capture", "Открой HHT для запуска захвата экрана")
-        }
-    }
-
     private fun updateCaptureControls() {
         val active = prefs.getBoolean("capture_active", false)
-        scanButton?.text = if (active) t("Scan", "Скан") else t("Start", "Старт")
-        val isPaused = prefs.getBoolean("capture_paused", false)
-        paused = isPaused
-        pauseBtn?.text = if (isPaused) t("Resume", "Продолжить") else t("Pause", "Пауза")
-        pauseBtn?.isEnabled = active
-        status?.text = when {
-            !active -> t("Capture stopped · last reading kept", "Захват остановлен · последние данные сохранены")
-            isPaused -> t("OCR paused", "OCR на паузе")
-            else -> t("Capture active", "Захват активен")
+        status?.text = if (active) {
+            t("AUTO OCR · every 7 s", "АВТОСКАН · раз в 7 с")
+        } else {
+            t("Capture is off", "Захват выключен")
         }
     }
 
@@ -1210,11 +1409,14 @@ class OverlayService : Service() {
     }
 
     private fun quitAssistant() {
-        TapAccessibilityService.stopPoints()
+        if (clickerRunning) {
+            finishClicker(false, t("HHT disabled", "HHT выключен"), restorePanel = false)
+        } else {
+            TapAccessibilityService.stopPoints()
+        }
         prefs.edit()
             .putBoolean("assistant_enabled", false)
             .putBoolean("capture_active", false)
-            .putBoolean("capture_paused", false)
             .apply()
         sendCapture(AppActions.ACTION_STOP_CAPTURE)
         stopService(Intent(this, ScreenCaptureService::class.java))
@@ -1226,6 +1428,12 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        if (clickerRunning) {
+            clickerRunning = false
+            clickerGeneration += 1
+            clickerScanTimeout?.let { clickerHandler.removeCallbacks(it) }
+            TapAccessibilityService.stopPoints()
+        }
         finishPointEditorIfOpen()
         view?.let { try { wm.removeView(it) } catch (_: Exception) { } }
         view = null

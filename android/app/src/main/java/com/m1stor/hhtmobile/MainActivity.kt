@@ -20,7 +20,6 @@ import android.media.projection.MediaProjectionManager
 import com.m1stor.hhtmobile.capture.ScreenCaptureService
 import com.m1stor.hhtmobile.overlay.OverlayService
 import com.m1stor.hhtmobile.taps.TapAccessibilityService
-import com.m1stor.hhtmobile.taps.TapPointStore
 
 class MainActivity : Activity() {
     private var lang = "en"
@@ -33,21 +32,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         lang=prefs.getString("lang","en") ?: "en"
         if(prefs.getBoolean("setup_seen",false)) renderHome() else renderSetup()
-        handleCaptureRequest(intent)
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleCaptureRequest(intent)
-    }
-
-    private fun handleCaptureRequest(source: Intent?) {
-        if(source?.action==AppActions.ACTION_REQUEST_CAPTURE) {
-            source.action=null
-            window.decorView.post { requestCapture() }
-        }
-    }
     override fun onResume() { super.onResume(); if(::root.isInitialized && !isFinishing) { if(prefs.getBoolean("setup_seen",false)) renderHome() else if(setupVisible) renderSetup() } }
     private fun s(en:String,ru:String)=if(lang=="ru")ru else en
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
@@ -87,62 +73,60 @@ class MainActivity : Activity() {
 
     private fun renderHome() {
         setupVisible = false
-        root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(18),dp(20),dp(24));setBackgroundColor(Color.rgb(12,17,26))}
-        header(root,s("ASSISTANT","ПОМОЩНИК"))
-        text(root,s("Floating controls and OCR status","Плавающее управление и статус OCR"),13,"#9EADBF",6)
-        text(root,s("MODULES","МОДУЛИ"),11,"#58D6CF",24,true)
-        val ownerModuleEnabled=prefs.getBoolean("owner_module_enabled",true)
-        val profileLabel = TapPointStore.profileLabel(this)
-        val moduleStatus = when {
-            !ownerModuleEnabled -> s("Module disabled", "Модуль выключен")
-            profileLabel != null -> s(
-                "Built-in profile ready · $profileLabel",
-                "Встроенный профиль готов · $profileLabel"
-            )
-            else -> s(
-                "Unsupported display · manual calibration required",
-                "Экран не поддерживается · нужна ручная калибровка"
-            )
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(Color.rgb(12, 17, 26))
         }
-        moduleCard(root,s("Owner Selection","Подборка владельца"),s("Counter OCR · named tap endpoints","OCR счётчиков · именованные точки нажатий"),moduleStatus)
-        root.addView(button(s(if(ownerModuleEnabled)"Disable Owner Selection" else "Enable Owner Selection",if(ownerModuleEnabled)"Выключить модуль" else "Включить модуль"),false){prefs.edit().putBoolean("owner_module_enabled",!ownerModuleEnabled).apply();if(ownerModuleEnabled && prefs.getBoolean("assistant_enabled",false))stopAssistant() else renderHome()},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(8)})
-        text(root,s("CONTROL","УПРАВЛЕНИЕ"),11,"#58D6CF",22,true)
-        val assistantEnabled=prefs.getBoolean("assistant_enabled",false)
-        root.addView(button(s(if(assistantEnabled)"DISABLE HHT ASSISTANT" else "ENABLE HHT ASSISTANT",if(assistantEnabled)"ВЫКЛЮЧИТЬ HHT" else "ВКЛЮЧИТЬ HHT"),true){
-            if(assistantEnabled) stopAssistant() else startAssistant()
-        },LinearLayout.LayoutParams(-1,dp(54)).apply{topMargin=dp(10)})
-        root.addView(button(s("Scan once","Сканировать один раз"),false){
-            if(prefs.getBoolean("capture_active",false)) sendCaptureCommand(AppActions.ACTION_SCAN_NOW) else startAssistant()
-        },LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
-        root.addView(button(s("Stop capture","Остановить захват"),false){
-            sendCaptureCommand(AppActions.ACTION_STOP_CAPTURE)
-            prefs.edit().putBoolean("assistant_enabled",false).putBoolean("capture_active",false).putBoolean("capture_paused",false).apply()
-            sendCaptureCommand(AppActions.ACTION_CAPTURE_STATE)
-            renderHome()
-        },LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
-        root.addView(button(s("Exit HHT","Выйти из HHT"),false){exitApp()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(10)})
-        text(root,s("SETTINGS","НАСТРОЙКИ"),11,"#58D6CF",22,true)
-        
-        text(root,s("Income OCR and four named Owner Selection endpoints. Test individual points or run the ordered tap sequence.","OCR дохода и четыре точки «Подборки владельца». Проверяй точки по отдельности или запускай последовательность нажатий."),11,"#8E9BAA",14)
+
+        header(root, "")
+
+        val assistantEnabled = prefs.getBoolean("assistant_enabled", false) &&
+            prefs.getBoolean("capture_active", false)
+        val toggle = button(
+            s(if (assistantEnabled) "OFF" else "ON", if (assistantEnabled) "ВЫКЛ" else "ВКЛ"),
+            true
+        ) {
+            if (assistantEnabled) stopAssistant() else startAssistant()
+        }.apply {
+            textSize = 22f
+            minHeight = dp(76)
+            minimumHeight = dp(76)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        root.addView(
+            toggle,
+            LinearLayout.LayoutParams(-1, dp(82)).apply {
+                topMargin = dp(42)
+            }
+        )
+
+        text(
+            root,
+            s(
+                "When Android asks what to share, choose the Neverness to Everness app window — not the entire screen.",
+                "Когда Android спросит, что захватить, выбери окно приложения Neverness to Everness (NTE), а не весь экран."
+            ),
+            12,
+            "#9EADBF",
+            16
+        )
         setScreenContent()
     }
 
     private fun startAssistant() {
-        if(!prefs.getBoolean("owner_module_enabled",true)){Toast.makeText(this,s("Enable the module first.","Сначала включи модуль."),Toast.LENGTH_SHORT).show();return}
         if(!Settings.canDrawOverlays(this)){Toast.makeText(this,s("Overlay permission is required. Open system settings to enable it; setup will not be reopened.","Нужно разрешение поверх приложений. Открой системные настройки; первоначальная настройка больше не открывается."),Toast.LENGTH_LONG).show();try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) } catch(_:Exception) {}; return}
         startService(Intent(this,OverlayService::class.java));requestCapture()
     }
     private fun stopAssistant(){
+        TapAccessibilityService.stopPoints()
         sendCaptureCommand(AppActions.ACTION_STOP_CAPTURE)
         sendBroadcast(Intent(AppActions.ACTION_QUIT_OVERLAY).setPackage(packageName))
         stopService(Intent(this,ScreenCaptureService::class.java))
         stopService(Intent(this,OverlayService::class.java))
-        prefs.edit().putBoolean("assistant_enabled",false).putBoolean("capture_active",false).putBoolean("capture_paused",false).apply()
+        prefs.edit().putBoolean("assistant_enabled",false).putBoolean("capture_active",false).apply()
         renderHome()
-    }
-    private fun exitApp(){
-        stopAssistant()
-        finishAndRemoveTask()
     }
     private fun requestCapture(){val mgr=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager;startActivityForResult(mgr.createScreenCaptureIntent(),REQUEST_CAPTURE)}
     @Deprecated("MediaProjection result")
@@ -159,8 +143,7 @@ class MainActivity : Activity() {
             if(Build.VERSION.SDK_INT>=26) startForegroundService(intent) else startService(intent)
             Toast.makeText(this,s("Screen scan started","Сканирование запущено"),Toast.LENGTH_SHORT).show()
         }else{
-            prefs.edit().putBoolean("assistant_enabled",false).putBoolean("capture_active",false).apply()
-            sendCaptureCommand(AppActions.ACTION_CAPTURE_STATE)
+            stopAssistant()
             Toast.makeText(this,s("Screen capture permission was not granted","Разрешение на захват экрана не предоставлено"),Toast.LENGTH_SHORT).show()
         }
         renderHome()
@@ -204,7 +187,7 @@ class MainActivity : Activity() {
         parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
     }
     private fun moduleCard(parent:LinearLayout,title:String,desc:String,status:String){val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(14));background=surface()};text(card,title,16,"#FFFFFF",0,true);text(card,desc,12,"#9EADBF",6);text(card,status,11,"#58D6CF",10,true);parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})}
-    private fun header(parent:LinearLayout,label:String){val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};row.addView(TextView(this@MainActivity).apply{text="HHT MOBILE";textSize=23f;setTextColor(Color.WHITE);typeface=android.graphics.Typeface.create("sans-serif-black",0)},LinearLayout.LayoutParams(0,-2,1f));row.addView(button(if(lang=="en")"RU" else "EN",false){lang=if(lang=="en")"ru" else "en";prefs.edit().putString("lang",lang).apply();if(setupVisible) renderSetup() else renderHome()});parent.addView(row);text(parent,label,11,"#58D6CF",12,true)}
+    private fun header(parent:LinearLayout,label:String){val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};row.addView(TextView(this@MainActivity).apply{text="HHT MOBILE";textSize=23f;setTextColor(Color.WHITE);typeface=android.graphics.Typeface.create("sans-serif-black",0)},LinearLayout.LayoutParams(0,-2,1f));row.addView(button(if(lang=="en")"RU" else "EN",false){lang=if(lang=="en")"ru" else "en";prefs.edit().putString("lang",lang).apply();if(setupVisible) renderSetup() else renderHome()});parent.addView(row);if(label.isNotBlank()) text(parent,label,11,"#58D6CF",12,true)}
     private fun text(parent:LinearLayout,value:String,size:Int,color:String,top:Int=0,bold:Boolean=false){parent.addView(TextView(this).apply{text=value;textSize=size.toFloat();setTextColor(Color.parseColor(color));if(bold)typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(-1,-2).apply{if(top>0)topMargin=dp(top)})}
     private fun surface()=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(21,29,41));cornerRadius=dp(16).toFloat();setStroke(dp(1),Color.rgb(39,51,67))}
     private fun button(label:String,primary:Boolean,action:()->Unit)=Button(this).apply{text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE);background=android.graphics.drawable.GradientDrawable().apply{setColor(if(primary)Color.rgb(26,154,151)else Color.rgb(35,47,63));cornerRadius=dp(12).toFloat()};setOnClickListener{action()}}
