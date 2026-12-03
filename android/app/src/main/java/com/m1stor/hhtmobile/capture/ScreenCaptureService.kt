@@ -298,8 +298,8 @@ class ScreenCaptureService : Service() {
             cropEnergyRegion(sourceBitmap)
         } catch (error: Exception) {
             publishEnergyState(
-                if (isEnglish()) "Energy crop error: \${error.javaClass.simpleName}"
-                else "Ошибка области энергии: \${error.javaClass.simpleName}",
+                if (isEnglish()) "Energy crop error: ${error.javaClass.simpleName}"
+                else "Ошибка области энергии: ${error.javaClass.simpleName}",
                 confirmed = false,
                 inEventMenu = eventMenuEnergyVisible
             )
@@ -339,8 +339,8 @@ class ScreenCaptureService : Service() {
                     return@addOnFailureListener
                 }
                 publishEnergyState(
-                    if (isEnglish()) "Energy OCR error: \${error.javaClass.simpleName}"
-                    else "Ошибка OCR энергии: \${error.javaClass.simpleName}",
+                    if (isEnglish()) "Energy OCR error: ${error.javaClass.simpleName}"
+                    else "Ошибка OCR энергии: ${error.javaClass.simpleName}",
                     confirmed = false,
                     inEventMenu = eventMenuEnergyVisible
                 )
@@ -482,8 +482,8 @@ class ScreenCaptureService : Service() {
         } catch (error: Exception) {
             sourceBitmap.recycle()
             publishOcr(
-                if (isEnglish()) "Income crop error: \${error.javaClass.simpleName}"
-                else "Ошибка области дохода: \${error.javaClass.simpleName}"
+                if (isEnglish()) "Income crop error: ${error.javaClass.simpleName}"
+                else "Ошибка области дохода: ${error.javaClass.simpleName}"
             )
             ocrInFlight.set(false)
             return
@@ -511,8 +511,8 @@ class ScreenCaptureService : Service() {
                     return@addOnFailureListener
                 }
                 publishOcr(
-                    if (isEnglish()) "OCR error: \${error.javaClass.simpleName}"
-                    else "Ошибка OCR: \${error.javaClass.simpleName}"
+                    if (isEnglish()) "OCR error: ${error.javaClass.simpleName}"
+                    else "Ошибка OCR: ${error.javaClass.simpleName}"
                 )
                 incomeBitmap.recycle()
                 ocrInFlight.set(false)
