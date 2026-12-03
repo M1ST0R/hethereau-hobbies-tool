@@ -8,8 +8,8 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
 - **Version:** `0.1.2-prototype` (`versionCode = 3`; debug version name has the `-debug` suffix)
-- **Latest validated CI build:** Android prototype APK, run **#272**, commit `478cf63da32a003d54d89e57c024a1c40d1fee3e`
-- **CI result:** unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
+- **Latest validated CI build:** Android prototype APK, run **#277**, commit `e08c2347ecf5fe4b83e9b8f5a2130f0f70c09d22`
+- **CI result:** run #277 unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
 - **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
 - **Automation:** four named endpoint types and a guarded one-pass tap smoke test exist; full OCR-controlled automation is not implemented
 - **Point setup:** a built-in `NTE 20:9 landscape` endpoint profile is included for the screenshot-verified wide layout. Manual calibration is reserved for unsupported display layouts or optional fine-tuning.
