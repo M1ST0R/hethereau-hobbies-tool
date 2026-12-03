@@ -74,9 +74,11 @@ The same `Image.Plane` row-by-row extraction pattern used by ScreenTranslation i
 - Minimum Android version: Android 8.0 (API 26), required for `TYPE_APPLICATION_OVERLAY`.
 - The user must explicitly allow HHT to display over other apps.
 - The user must approve each screen-capture session through the Android system prompt when capture is started. HHT does not retain or reuse a MediaProjection token. Screen capture is not part of onboarding because it is required on each start anyway.
+- On Android 14+, HHT follows `MediaProjection.Callback.onCapturedContentResize()` and resizes both the virtual display and ImageReader surface to the selected app/display region. This prevents fixed HUD crops from being shifted by system-added letterboxing when the user shares a single app window.
 - Screen capture runs in a foreground service with the `mediaProjection` service type.
 - The service registers `MediaProjection.Callback` and releases its virtual display and image reader when capture stops.
-- The user must separately enable HHT Tap Control in Accessibility settings before taps can be sent.
+- The user must separately enable HHT Tap Control in Accessibility settings before taps can be sent. Its service can dispatch user-configured gestures but has `canRetrieveWindowContent=false` and does not read other apps' UI tree.
+- HHT does not request `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; the active screen-capture session uses the user-approved MediaProjection foreground service.
 - The floating HHT panel and point editor reserve visible system-bar insets; hidden navigation bars do not create an artificial no-tap area at the bottom of the game.
 - If the user selects the entire display in the Android capture prompt, the overlay may also appear in the captured image. Select the game app/window when Android offers that option.
 - Play Protect or other Android installation verification is controlled by the operating system; HHT does not attempt to bypass it.

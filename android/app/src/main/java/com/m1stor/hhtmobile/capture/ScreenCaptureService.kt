@@ -23,6 +23,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.WindowManager
 import android.content.pm.ServiceInfo
 import com.m1stor.hhtmobile.AppActions
@@ -43,6 +44,13 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var receiverRegistered = false
+    // MediaProjection can switch from full-display capture to a selected app window.
+    // Android 14+ reports the real captured-content size through onCapturedContentResize.
+    private var requestedCaptureWidth = 0
+    private var requestedCaptureHeight = 0
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var captureDensityDpi = 0
 
     private lateinit var imageThread: HandlerThread
     private lateinit var imageHandler: Handler
@@ -151,6 +159,10 @@ class ScreenCaptureService : Service() {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    resizeCapturedContent(width, height)
+                }
             }
             projectionCallback = callback
             activeProjection.registerCallback(callback, imageHandler)
@@ -169,9 +181,12 @@ class ScreenCaptureService : Service() {
         @Suppress("DEPRECATION")
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
 
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
+        val width = requestedCaptureWidth.takeIf { it > 0 } ?: metrics.widthPixels
+        val height = requestedCaptureHeight.takeIf { it > 0 } ?: metrics.heightPixels
         val density = metrics.densityDpi
+        captureWidth = width
+        captureHeight = height
+        captureDensityDpi = density
 
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader = reader
@@ -191,7 +206,68 @@ class ScreenCaptureService : Service() {
         )
         getSharedPreferences("hht_mobile", MODE_PRIVATE).edit().putBoolean("capture_paused", false).apply()
         setCaptureActive(true)
-        publishOcr(if (isEnglish()) "Capture active · waiting for frames…" else "Захват активен · ожидаю кадры…")
+        publishOcr(
+            if (isEnglish()) "Capture active · ${width}×${height}"
+            else "Захват активен · ${width}×${height}"
+        )
+    }
+
+    /**
+     * App-window capture can have a different size/aspect ratio from the device
+     * display. Resize both the virtual display and ImageReader surface to the
+     * actual selected content size; otherwise Android letterboxes the frame
+     * and fixed HUD crops can land on black bars.
+     */
+    private fun resizeCapturedContent(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        requestedCaptureWidth = width
+        requestedCaptureHeight = height
+
+        val display = virtualDisplay ?: return
+        if (width == captureWidth && height == captureHeight) return
+
+        val density = captureDensityDpi.takeIf { it > 0 } ?: resources.displayMetrics.densityDpi
+        val replacement = try {
+            ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        } catch (error: Exception) {
+            publishOcr(
+                if (isEnglish()) "Capture resize failed: ${error.javaClass.simpleName}"
+                else "Не удалось изменить размер захвата: ${error.javaClass.simpleName}"
+            )
+            return
+        }
+        replacement.setOnImageAvailableListener(
+            { source -> processLatestFrame(source) },
+            imageHandler
+        )
+
+        val previous = imageReader
+        try {
+            display.resize(width, height, density)
+            display.setSurface(replacement.surface)
+            imageReader = replacement
+            captureWidth = width
+            captureHeight = height
+            forceNextFrame = true
+            lastOcrAt = 0L
+
+            previous?.setOnImageAvailableListener(null, null)
+            previous?.close()
+
+            Log.i("HHT_OCR", "MediaProjection content resized to ${width}x${height}")
+            publishOcr(
+                if (isEnglish()) "Capture region: ${width}×${height}"
+                else "Область захвата: ${width}×${height}"
+            )
+        } catch (error: Exception) {
+            replacement.setOnImageAvailableListener(null, null)
+            replacement.close()
+            Log.e("HHT_OCR", "Could not resize MediaProjection output", error)
+            publishOcr(
+                if (isEnglish()) "Capture resize error: ${error.javaClass.simpleName}"
+                else "Ошибка изменения размера захвата: ${error.javaClass.simpleName}"
+            )
+        }
     }
 
     private fun processLatestFrame(source: ImageReader) {
@@ -314,6 +390,9 @@ class ScreenCaptureService : Service() {
         energyBitmap: Bitmap,
         allowRetry: Boolean
     ) {
+        val frameSize = "${sourceBitmap.width}x${sourceBitmap.height}"
+        val cropSize = "${energyBitmap.width}x${energyBitmap.height}"
+        val cropStats = bitmapLuminanceStats(energyBitmap)
         val queued = ocrHandler.post {
             val result = runCatching {
                 val recognizer = tesseractCounter()
@@ -321,29 +400,33 @@ class ScreenCaptureService : Service() {
                 if (CounterOcr.parseEnergy(first.text) == null && allowRetry) {
                     val retry = createContrastRetry(energyBitmap)
                     try {
-                        recognizer.recognize(retry).text
+                        recognizer.recognize(retry)
                     } finally {
                         retry.recycle()
                     }
                 } else {
-                    first.text
+                    first
                 }
             }
             energyBitmap.recycle()
 
             imageHandler.post {
                 result.fold(
-                    onSuccess = { recognizedText ->
-                        lastEnergyOcrText = recognizedText
+                    onSuccess = { recognition ->
+                        val recognizedText = recognition.text
                             .replace(Regex("""\s+"""), " ")
                             .trim()
-                            .take(80)
+                            .take(48)
+                        val raw = recognizedText.ifBlank { "<empty>" }
+                        val diagnostics = "frame=$frameSize crop=$cropSize conf=${recognition.confidence} luma={$cropStats} raw=$raw"
+                        lastEnergyOcrText = diagnostics.take(160)
+                        Log.i("HHT_OCR", "energy $diagnostics")
                         val reading = CounterOcr.parseEnergy(recognizedText)
                         if (reading != null && hasOpenShopButtonFingerprint(sourceBitmap)) {
                             eventMenuEnergyVisible = true
                             energyMenuMisses = 0
                             energyNotFoundPublished = false
-                            recordEnergyReading(reading)
+                            recordEnergyReading(reading, diagnostics)
                             sourceBitmap.recycle()
                             ocrInFlight.set(false)
                         } else {
@@ -351,10 +434,11 @@ class ScreenCaptureService : Service() {
                         }
                     },
                     onFailure = { error ->
-                        lastEnergyOcrText = ""
+                        lastEnergyOcrText = "frame=$frameSize crop=$cropSize luma={$cropStats} error=${error.javaClass.simpleName}"
+                        Log.e("HHT_OCR", "energy OCR failed: $lastEnergyOcrText", error)
                         publishEnergyState(
-                            if (isEnglish()) "Energy OCR error: ${error.javaClass.simpleName}"
-                            else "Ошибка OCR энергии: ${error.javaClass.simpleName}",
+                            if (isEnglish()) "Energy OCR error: ${error.javaClass.simpleName} · $lastEnergyOcrText"
+                            else "Ошибка OCR энергии: ${error.javaClass.simpleName} · $lastEnergyOcrText",
                             confirmed = false,
                             inEventMenu = eventMenuEnergyVisible
                         )
@@ -369,6 +453,44 @@ class ScreenCaptureService : Service() {
             sourceBitmap.recycle()
             ocrInFlight.set(false)
         }
+    }
+
+    /**
+     * Sample the crop before OCR so an empty/letterboxed frame can be
+     * distinguished from a Tesseract recognition failure.
+     */
+    private fun bitmapLuminanceStats(bitmap: Bitmap): String {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return "empty-bitmap"
+        val pixelCount = bitmap.width * bitmap.height
+        val sampleStep = maxOf(1, pixelCount / 900)
+        var samples = 0
+        var minLuma = 255
+        var maxLuma = 0
+        var bright = 0
+        var dark = 0
+        var transparent = 0
+
+        var index = 0
+        while (index < pixelCount) {
+            val x = index % bitmap.width
+            val y = index / bitmap.width
+            val pixel = bitmap.getPixel(x, y)
+            val red = android.graphics.Color.red(pixel)
+            val green = android.graphics.Color.green(pixel)
+            val blue = android.graphics.Color.blue(pixel)
+            val alpha = android.graphics.Color.alpha(pixel)
+            val luma = (red * 299 + green * 587 + blue * 114) / 1000
+            minLuma = minOf(minLuma, luma)
+            maxLuma = maxOf(maxLuma, luma)
+            if (luma >= 180) bright += 1
+            if (luma <= 60) dark += 1
+            if (alpha <= 16) transparent += 1
+            samples += 1
+            index += sampleStep
+        }
+
+        fun percent(value: Int) = if (samples == 0) 0 else value * 100 / samples
+        return "Y=$minLuma-$maxLuma white=${percent(bright)}% black=${percent(dark)}% alpha0=${percent(transparent)}%"
     }
 
     private fun tesseractCounter(): TesseractCounterOcr =
@@ -440,7 +562,10 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun recordEnergyReading(reading: CounterOcr.CounterValue) {
+    private fun recordEnergyReading(
+        reading: CounterOcr.CounterValue,
+        diagnostics: String
+    ) {
         if (pendingEnergy == reading) {
             pendingEnergyMatches += 1
         } else {
@@ -450,8 +575,8 @@ class ScreenCaptureService : Service() {
 
         if (pendingEnergyMatches < 2) {
             publishEnergyState(
-                if (isEnglish()) "Event menu detected · confirming energy ${reading.current}/${reading.maximum} (1/2)"
-                else "Обнаружена энергия в меню · подтверждаю ${reading.current}/${reading.maximum} (1/2)",
+                if (isEnglish()) "Event menu detected · confirming energy ${reading.current}/${reading.maximum} (1/2) · $diagnostics"
+                else "Обнаружена энергия в меню · подтверждаю ${reading.current}/${reading.maximum} (1/2) · $diagnostics",
                 confirmed = false,
                 inEventMenu = true
             )
@@ -468,8 +593,8 @@ class ScreenCaptureService : Service() {
                 .apply()
 
             publishEnergyState(
-                if (isEnglish()) "Confirmed event-menu energy: ${reading.current}/${reading.maximum}"
-                else "Энергия подтверждена в меню события: ${reading.current}/${reading.maximum}",
+                if (isEnglish()) "Confirmed event-menu energy: ${reading.current}/${reading.maximum} · $diagnostics"
+                else "Энергия подтверждена в меню события: ${reading.current}/${reading.maximum} · $diagnostics",
                 confirmed = true,
                 inEventMenu = true
             )
@@ -492,6 +617,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun processIncomeFrame(sourceBitmap: Bitmap) {
+        val frameSize = "${sourceBitmap.width}x${sourceBitmap.height}"
         val incomeBitmap = try {
             cropIncomeRegion(sourceBitmap)
         } catch (error: Exception) {
@@ -503,11 +629,19 @@ class ScreenCaptureService : Service() {
             ocrInFlight.set(false)
             return
         }
+        val cropStats = bitmapLuminanceStats(incomeBitmap)
+        val cropSize = "${incomeBitmap.width}x${incomeBitmap.height}"
         sourceBitmap.recycle()
-        recognizeIncome(incomeBitmap, allowRetry = true)
+        recognizeIncome(incomeBitmap, allowRetry = true, frameSize = frameSize, cropStats = cropStats, cropSize = cropSize)
     }
 
-    private fun recognizeIncome(incomeBitmap: Bitmap, allowRetry: Boolean) {
+    private fun recognizeIncome(
+        incomeBitmap: Bitmap,
+        allowRetry: Boolean,
+        frameSize: String,
+        cropStats: String,
+        cropSize: String
+    ) {
         val queued = ocrHandler.post {
             val result = runCatching {
                 val recognizer = tesseractCounter()
@@ -515,12 +649,12 @@ class ScreenCaptureService : Service() {
                 if (CounterOcr.parseIncome(first.text) == null && allowRetry) {
                     val retry = createContrastRetry(incomeBitmap)
                     try {
-                        recognizer.recognize(retry).text
+                        recognizer.recognize(retry)
                     } finally {
                         retry.recycle()
                     }
                 } else {
-                    first.text
+                    first
                 }
             }
             incomeBitmap.recycle()
@@ -529,13 +663,19 @@ class ScreenCaptureService : Service() {
                 val english = getSharedPreferences("hht_mobile", MODE_PRIVATE)
                     .getString("lang", "en") != "ru"
                 result.fold(
-                    onSuccess = { recognizedText ->
-                        publishOcr(CounterOcr.formatIncome(recognizedText, english))
+                    onSuccess = { recognition ->
+                        val recognizedText = recognition.text
+                        val raw = recognizedText.replace(Regex("""\s+"""), " ").trim().take(48).ifBlank { "<empty>" }
+                        val formatted = CounterOcr.formatIncome(recognizedText, english)
+                        val diagnostics = "frame=$frameSize crop=$cropSize conf=${recognition.confidence} luma={$cropStats} raw=$raw"
+                        Log.i("HHT_OCR", "income $diagnostics")
+                        publishOcr("$formatted\n$diagnostics")
                     },
                     onFailure = { error ->
+                        Log.e("HHT_OCR", "income OCR failed for frame=$frameSize crop=$cropSize", error)
                         publishOcr(
-                            if (english) "OCR error: ${error.javaClass.simpleName}"
-                            else "Ошибка OCR: ${error.javaClass.simpleName}"
+                            if (english) "OCR error: ${error.javaClass.simpleName} · frame=$frameSize crop=$cropSize luma={$cropStats}"
+                            else "Ошибка OCR: ${error.javaClass.simpleName} · frame=$frameSize crop=$cropSize luma={$cropStats}"
                         )
                     }
                 )

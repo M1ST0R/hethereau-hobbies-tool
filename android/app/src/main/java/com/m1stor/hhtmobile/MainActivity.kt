@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowInsets
@@ -60,11 +59,7 @@ class MainActivity : Activity() {
         permissionCard(root,s("Display over other apps","Поверх других приложений"),s("Required for the floating HHT panel.","Нужно для плавающего окна HHT."),Settings.canDrawOverlays(this),s("Open settings","Открыть настройки")) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
         }
-        val pm=getSystemService(POWER_SERVICE) as PowerManager
-        val batteryOk=if(Build.VERSION.SDK_INT>=23)pm.isIgnoringBatteryOptimizations(packageName) else true
-        permissionCard(root,s("Battery restrictions","Оптимизация батареи"),s("Allow unrestricted background operation for more reliable capture.","Разреши работу без ограничений батареи для стабильного захвата."),batteryOk,s("Open settings","Открыть настройки")) {
-            if(Build.VERSION.SDK_INT>=23) try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:$packageName"))) } catch(_:Exception){startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}
-        }
+        text(root,s("HHT does not request unrestricted battery access. Screen capture runs only after your approval in Android's visible foreground service.","HHT не запрашивает исключение из оптимизации батареи. Захват экрана запускается только после твоего разрешения и работает в видимом системном сервисе."),11,"#8E9BAA",12)
         permissionCard(root,s("Notifications","Уведомления"),s("Show the ongoing capture status. Recommended on Android 13+.","Показывать состояние захвата. Рекомендуется на Android 13+."),Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED,s("Allow notifications","Разрешить уведомления")) {
             if(Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
         }

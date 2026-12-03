@@ -67,7 +67,7 @@ class OverlayService : Service() {
                         ?: t("Income not found", "Доход не найден")
                     prefs.edit().putString("last_ocr_readout", value).apply()
                     metrics?.text = value
-                    status?.text = t("Income row scanned", "Строка дохода распознана")
+                    status?.text = t("Income crop checked", "Область дохода проверена")
                 }
                 AppActions.ACTION_ENERGY_RESULT -> {
                     val value = intent.getStringExtra(AppActions.EXTRA_ENERGY_TEXT)
