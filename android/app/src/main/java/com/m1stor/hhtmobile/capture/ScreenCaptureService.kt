@@ -239,19 +239,15 @@ class ScreenCaptureService : Service() {
     }
 
     /**
-     * Energy HUD region from the desktop reference client (1600×900):
-     * x=1235..1480, y=8..73. Scaled proportionally to the captured display.
-     * This Android crop is provisional until checked against a phone capture.
+     * Energy counter crop calibrated against the supplied 2244×1008 phone
+     * screenshots. Keep only the digits and slash; adjacent icons are noise.
      */
     private fun cropEnergyRegion(source: Bitmap): Bitmap {
-        val left = (source.width * (1235f / 1600f)).toInt().coerceIn(0, source.width - 1)
-        val top = (source.height * (8f / 900f)).toInt().coerceIn(0, source.height - 1)
-        val right = (source.width * (1480f / 1600f)).toInt().coerceIn(left + 1, source.width)
-        val bottom = (source.height * (73f / 900f)).toInt().coerceIn(top + 1, source.height)
-        val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
-        val enlarged = Bitmap.createScaledBitmap(crop, crop.width * 4, crop.height * 4, true)
-        if (enlarged !== crop) crop.recycle()
-        return enlarged
+        val left = (source.width * 0.77f).toInt().coerceIn(0, source.width - 1)
+        val top = (source.height * 0.005f).toInt().coerceIn(0, source.height - 1)
+        val right = (source.width * 0.845f).toInt().coerceIn(left + 1, source.width)
+        val bottom = (source.height * 0.08f).toInt().coerceIn(top + 1, source.height)
+        return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 
     /**
@@ -302,23 +298,27 @@ class ScreenCaptureService : Service() {
             cropEnergyRegion(sourceBitmap)
         } catch (error: Exception) {
             publishEnergyState(
-                if (isEnglish()) "Energy crop error: ${error.javaClass.simpleName}"
-                else "Ошибка области энергии: ${error.javaClass.simpleName}",
+                if (isEnglish()) "Energy crop error: \${error.javaClass.simpleName}"
+                else "Ошибка области энергии: \${error.javaClass.simpleName}",
                 confirmed = false,
                 inEventMenu = eventMenuEnergyVisible
             )
             processIncomeFrame(sourceBitmap)
             return
         }
+        recognizeEnergy(sourceBitmap, energyBitmap, allowRetry = true)
+    }
 
+    private fun recognizeEnergy(
+        sourceBitmap: Bitmap,
+        energyBitmap: Bitmap,
+        allowRetry: Boolean
+    ) {
         recognizer.process(InputImage.fromBitmap(energyBitmap, 0))
             .addOnSuccessListener { result ->
                 lastEnergyOcrText = result.text.replace(Regex("""\s+"""), " ").trim().take(80)
                 val reading = CounterOcr.parseEnergy(result.text)
                 if (reading != null && hasOpenShopButtonFingerprint(sourceBitmap)) {
-                    // The energy counter is also visible on the reward screen.
-                    // Accept it only when the event-menu "Open shop" button is
-                    // present in the expected bottom-right area.
                     eventMenuEnergyVisible = true
                     energyMenuMisses = 0
                     energyNotFoundPublished = false
@@ -326,19 +326,60 @@ class ScreenCaptureService : Service() {
                     energyBitmap.recycle()
                     sourceBitmap.recycle()
                     ocrInFlight.set(false)
+                } else if (reading == null && allowRetry &&
+                    retryEnergyRecognition(sourceBitmap, energyBitmap)
+                ) {
+                    return@addOnSuccessListener
                 } else {
                     handleEnergyMiss(sourceBitmap, energyBitmap)
                 }
             }
             .addOnFailureListener { error ->
+                if (allowRetry && retryEnergyRecognition(sourceBitmap, energyBitmap)) {
+                    return@addOnFailureListener
+                }
                 publishEnergyState(
-                    if (isEnglish()) "Energy OCR error: ${error.javaClass.simpleName}"
-                    else "Ошибка OCR энергии: ${error.javaClass.simpleName}",
+                    if (isEnglish()) "Energy OCR error: \${error.javaClass.simpleName}"
+                    else "Ошибка OCR энергии: \${error.javaClass.simpleName}",
                     confirmed = false,
                     inEventMenu = eventMenuEnergyVisible
                 )
                 handleEnergyMiss(sourceBitmap, energyBitmap)
             }
+    }
+
+    private fun retryEnergyRecognition(sourceBitmap: Bitmap, currentCrop: Bitmap): Boolean {
+        val retry = try {
+            createContrastRetry(currentCrop)
+        } catch (_: Exception) {
+            null
+        } ?: return false
+
+        currentCrop.recycle()
+        recognizeEnergy(sourceBitmap, retry, allowRetry = false)
+        return true
+    }
+
+    private fun createContrastRetry(source: Bitmap): Bitmap {
+        val scaled = Bitmap.createScaledBitmap(
+            source,
+            (source.width * 2).coerceAtLeast(2),
+            (source.height * 2).coerceAtLeast(2),
+            true
+        )
+        val pixels = IntArray(scaled.width * scaled.height)
+        scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+        for (index in pixels.indices) {
+            val color = pixels[index]
+            val red = android.graphics.Color.red(color)
+            val green = android.graphics.Color.green(color)
+            val blue = android.graphics.Color.blue(color)
+            val gray = (red * 299 + green * 587 + blue * 114) / 1000
+            val boosted = ((gray - 38) * 255 / 190).coerceIn(0, 255)
+            pixels[index] = android.graphics.Color.rgb(boosted, boosted, boosted)
+        }
+        scaled.setPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+        return scaled
     }
 
     private fun handleEnergyMiss(sourceBitmap: Bitmap, energyBitmap: Bitmap) {
@@ -441,44 +482,63 @@ class ScreenCaptureService : Service() {
         } catch (error: Exception) {
             sourceBitmap.recycle()
             publishOcr(
-                if (isEnglish()) "Income crop error: ${error.javaClass.simpleName}"
-                else "Ошибка области дохода: ${error.javaClass.simpleName}"
+                if (isEnglish()) "Income crop error: \${error.javaClass.simpleName}"
+                else "Ошибка области дохода: \${error.javaClass.simpleName}"
             )
             ocrInFlight.set(false)
             return
         }
         sourceBitmap.recycle()
+        recognizeIncome(incomeBitmap, allowRetry = true)
+    }
+
+    private fun recognizeIncome(incomeBitmap: Bitmap, allowRetry: Boolean) {
         recognizer.process(InputImage.fromBitmap(incomeBitmap, 0))
             .addOnSuccessListener { result ->
                 val english = getSharedPreferences("hht_mobile", MODE_PRIVATE)
                     .getString("lang", "en") != "ru"
+                if (CounterOcr.parseIncome(result.text) == null && allowRetry &&
+                    retryIncomeRecognition(incomeBitmap)
+                ) {
+                    return@addOnSuccessListener
+                }
                 publishOcr(CounterOcr.formatIncome(result.text, english))
+                incomeBitmap.recycle()
+                ocrInFlight.set(false)
             }
             .addOnFailureListener { error ->
+                if (allowRetry && retryIncomeRecognition(incomeBitmap)) {
+                    return@addOnFailureListener
+                }
                 publishOcr(
-                    if (isEnglish()) "OCR error: ${error.javaClass.simpleName}"
-                    else "Ошибка OCR: ${error.javaClass.simpleName}"
+                    if (isEnglish()) "OCR error: \${error.javaClass.simpleName}"
+                    else "Ошибка OCR: \${error.javaClass.simpleName}"
                 )
-            }
-            .addOnCompleteListener {
                 incomeBitmap.recycle()
                 ocrInFlight.set(false)
             }
     }
 
-    private fun cropIncomeRegion(source: Bitmap): Bitmap {
-        // Calibrated against the user's six 2244×1008 screenshots.
-        // The HUD is anchored to the upper-right; normalized bounds support
-        // other resolutions with the same game layout.
-        val left = (source.width * 0.740f).toInt().coerceIn(0, source.width - 1)
-        val top = (source.height * 0.089f).toInt().coerceIn(0, source.height - 1)
-        val right = (source.width * 0.936f).toInt().coerceIn(left + 1, source.width)
-        val bottom = (source.height * 0.174f).toInt().coerceIn(top + 1, source.height)
+    private fun retryIncomeRecognition(currentCrop: Bitmap): Boolean {
+        val retry = try {
+            createContrastRetry(currentCrop)
+        } catch (_: Exception) {
+            null
+        } ?: return false
 
-        val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
-        val enlarged = Bitmap.createScaledBitmap(crop, crop.width * 2, crop.height * 2, true)
-        if (enlarged !== crop) crop.recycle()
-        return enlarged
+        currentCrop.recycle()
+        recognizeIncome(retry, allowRetry = false)
+        return true
+    }
+
+    private fun cropIncomeRegion(source: Bitmap): Bitmap {
+        // Numeric part of the upper-right income row, calibrated against
+        // the supplied 2244×1008 phone screenshots.
+        val left = (source.width * 0.835f).toInt().coerceIn(0, source.width - 1)
+        val top = (source.height * 0.085f).toInt().coerceIn(0, source.height - 1)
+        val right = (source.width * 0.925f).toInt().coerceIn(left + 1, source.width)
+        val bottom = (source.height * 0.16f).toInt().coerceIn(top + 1, source.height)
+        return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 
     private fun imageToBitmap(image: Image): Bitmap {
