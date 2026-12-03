@@ -20,6 +20,7 @@ import android.media.projection.MediaProjectionManager
 import com.m1stor.hhtmobile.capture.ScreenCaptureService
 import com.m1stor.hhtmobile.overlay.OverlayService
 import com.m1stor.hhtmobile.taps.TapAccessibilityService
+import com.m1stor.hhtmobile.taps.TapPointStore
 
 class MainActivity : Activity() {
     private var lang = "en"
@@ -91,7 +92,19 @@ class MainActivity : Activity() {
         text(root,s("Floating controls and OCR status","Плавающее управление и статус OCR"),13,"#9EADBF",6)
         text(root,s("MODULES","МОДУЛИ"),11,"#58D6CF",24,true)
         val ownerModuleEnabled=prefs.getBoolean("owner_module_enabled",true)
-        moduleCard(root,s("Owner Selection","Подборка владельца"),s("Counter OCR · Read-only","OCR счётчиков · только чтение"),s(if(ownerModuleEnabled)"Module enabled · calibration needed" else "Module disabled",if(ownerModuleEnabled)"Модуль включён · нужна калибровка" else "Модуль выключен"))
+        val profileLabel = TapPointStore.profileLabel(this)
+        val moduleStatus = when {
+            !ownerModuleEnabled -> s("Module disabled", "Модуль выключен")
+            profileLabel != null -> s(
+                "Built-in profile ready · $profileLabel",
+                "Встроенный профиль готов · $profileLabel"
+            )
+            else -> s(
+                "Unsupported display · manual calibration required",
+                "Экран не поддерживается · нужна ручная калибровка"
+            )
+        }
+        moduleCard(root,s("Owner Selection","Подборка владельца"),s("Counter OCR · named tap endpoints","OCR счётчиков · именованные точки нажатий"),moduleStatus)
         root.addView(button(s(if(ownerModuleEnabled)"Disable Owner Selection" else "Enable Owner Selection",if(ownerModuleEnabled)"Выключить модуль" else "Включить модуль"),false){prefs.edit().putBoolean("owner_module_enabled",!ownerModuleEnabled).apply();if(ownerModuleEnabled && prefs.getBoolean("assistant_enabled",false))stopAssistant() else renderHome()},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(8)})
         text(root,s("CONTROL","УПРАВЛЕНИЕ"),11,"#58D6CF",22,true)
         val assistantEnabled=prefs.getBoolean("assistant_enabled",false)

@@ -309,12 +309,23 @@ class OverlayService : Service() {
             val names = missing.joinToString(", ") { it.label(!ru) }
             return t("Configure: $names", "Не заданы: $names")
         }
+        if (TapPointStore.isUsingBuiltInProfile(this)) {
+            val profile = TapPointStore.profileLabel(this) ?: "NTE"
+            return t(
+                "Built-in profile loaded: $profile · verify each endpoint individually",
+                "Загружен встроенный профиль: $profile · проверь каждую точку отдельно"
+            )
+        }
         return t("All ${TapEndpoint.required.size} endpoints configured · test them individually", "Все ${TapEndpoint.required.size} точки заданы · проверь каждую отдельно")
     }
 
     private fun updateTapControls() {
         val points = TapPointStore.load(this)
-        pointsButton?.text = t("Endpoints (${points.size}/${TapEndpoint.required.size})", "Точки (${points.size}/${TapEndpoint.required.size})")
+        pointsButton?.text = if (TapPointStore.isUsingBuiltInProfile(this)) {
+            t("Edit profile", "Профиль")
+        } else {
+            t("Endpoints (${points.size}/${TapEndpoint.required.size})", "Точки (${points.size}/${TapEndpoint.required.size})")
+        }
         testEndpointButton?.text = t(
             "Test: ${selectedEndpoint.label(true)}",
             "Тест: ${selectedEndpoint.label(false)}"
@@ -426,10 +437,13 @@ class OverlayService : Service() {
                 refreshEndpointButtons(endpointButtons)
             }
         }
-        val clearButton = btn(t("Clear", "Очистить")) {
+        val clearButton = btn(t("Defaults", "Сброс")) {
             history.add(points.toMap())
+            TapPointStore.resetToBuiltIn(this@OverlayService)
             points.clear()
-            TapPointStore.save(this@OverlayService, points)
+            points.putAll(
+                TapPointStore.loadBuiltInProfile(this@OverlayService, screenWidth, screenHeight)
+            )
             redrawPointMarkers(markerLayer, root, points, history, screenWidth, screenHeight)
             updateEditorCount(countText, points)
             refreshEndpointButtons(endpointButtons)

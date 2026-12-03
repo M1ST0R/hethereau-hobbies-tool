@@ -7,12 +7,12 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-03
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.1-prototype` (`versionCode = 2`; debug version name has the `-debug` suffix)
+- **Version:** `0.1.2-prototype` (`versionCode = 3`; debug version name has the `-debug` suffix)
 - **Latest validated CI build:** Android prototype APK, run **#272**, commit `478cf63da32a003d54d89e57c024a1c40d1fee3e`
 - **CI result:** unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
 - **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
 - **Automation:** four named endpoint types and a guarded one-pass tap smoke test exist; full OCR-controlled automation is not implemented
-- **Point setup:** Android currently requires the user to calibrate all four points. Built-in point profiles are a planned replacement, not an existing feature.
+- **Point setup:** a built-in `NTE 20:9 landscape` endpoint profile is included for the screenshot-verified wide layout. Manual calibration is reserved for unsupported display layouts or optional fine-tuning.
 
 ## Included
 
@@ -24,7 +24,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - Separate income and event-menu energy crops, strict ratio parsing, contrast retry, and two-frame confirmation for energy.
 - OCR diagnostics in the floating panel and Android logcat.
 - Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
-- Local endpoint storage in app-private SharedPreferences.
+- A versioned built-in endpoint profile packaged in APK assets, with optional user overrides stored in app-private SharedPreferences.
 - A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
 
 ## Important: choose app/window capture, not full-display capture
@@ -150,18 +150,42 @@ The Android configuration has four semantic endpoint types:
 
 The desktop reference positions are relative to a 1600×900 game client: Shop (1435, 838), Hammer (65, 383), Claim reward (968, 699). They are desktop reference points only; they must not be copied directly into Android coordinates.
 
-### Current Android point storage
+### Built-in endpoint profile — v1
 
-The current Android implementation does **not** ship with preconfigured coordinates. The user must currently open the point editor and calibrate all four endpoints.
+The APK now includes a versioned profile in `app/src/main/assets/tap_profiles.json`.
 
-- `TapPointStore` persists a named map in app-private SharedPreferences.
-- Each point stores normalized `xRatio`, `yRatio`, and the display aspect ratio.
-- Coordinates are captured from raw display pixels and dispatched as full-display pixels.
-- The current coordinate schema is versioned. A schema-version change invalidates old coordinates because earlier builds mixed raw display and local overlay-window coordinates.
-- A legacy anonymous list is migrated in the established order Shop, Hammer, Claim reward. The Exit endpoint is left unconfigured.
-- Changing screen orientation/aspect ratio requires recalibration under the current implementation.
+- Profile ID: `nte-owner-selection-landscape-20-9-v1`
+- Profile label: `NTE 20:9 landscape`
+- Reference screenshots: three user-supplied game frames from 2026-12-03, each **2244×1008**.
+- Matching: landscape display aspect ratio within **±0.01** of the reference frame's 2.22619 ratio. This covers the common 20:9 layout; it does not claim support for every Android aspect ratio.
+- Coordinate space: normalized full-display coordinates, converted to current display pixels at dispatch time.
+- Unsupported orientations/aspect ratios do not receive guessed built-in points; manual calibration remains available.
 
-The point editor supports endpoint selection, marker movement, Undo, Clear, and Done. Individual points can be tested. The editor and tap-debug crosshair use full-screen overlay windows; the debug marker is non-touchable and appears only after a gesture completes.
+Reference point centers (approximate, derived from the supplied images):
+
+| Endpoint | Reference target | Pixel center in 2244×1008 | Normalized X | Normalized Y |
+|---|---|---:|---:|---:|
+| Shop | Event menu — `Открыть магазин` | `(2018, 976)` | 0.899287 | 0.968254 |
+| Hammer | Gameplay — hammer control | `(250, 352)` | 0.111408 | 0.349206 |
+| Exit | Gameplay — top-left door/exit icon | `(199, 54)` | 0.088681 | 0.053571 |
+| Claim | Result screen — `Получить` | `(1325, 810)` | 0.590463 | 0.803571 |
+
+The result screen also contains a separate `Выйти` button. The built-in `Exit` endpoint deliberately targets the top-left in-game exit icon from the gameplay frame; `Claim` targets only `Получить`. The result-screen `Выйти` control is not substituted for either endpoint.
+
+These are initial coordinate estimates, not yet device-verified tap results. The Shop button sits close to the bottom edge in its reference frame, so its first individual test is especially important. Verify each endpoint separately before running the old one-pass sequence. Do not treat successful Android gesture dispatch as proof that the game accepted the tap.
+
+### Android point storage and user overrides
+
+- `TapPointStore` loads saved user coordinates first. If no override exists, it selects a compatible built-in profile from the APK asset.
+- Editing a marker saves the complete endpoint map as a user override in app-private SharedPreferences.
+- The point editor opens with built-in markers already placed on supported layouts. It remains available for optional fine-tuning and for manual setup on unsupported layouts.
+- `Defaults / Сброс` removes the user override and restores the matching built-in profile.
+- Each point stores normalized `xRatio`, `yRatio`, and the current full-display aspect ratio.
+- Coordinates are dispatched as full-display pixels. This initial profile assumes the game occupies the full display in the supported landscape layout; it does not solve arbitrary app-window screen-space origins.
+- The current coordinate schema remains versioned. A schema-version change invalidates old coordinates because earlier builds mixed raw display and local overlay-window coordinates.
+- Existing legacy anonymous lists are still migrated in the established order Shop, Hammer, Claim reward. The Exit endpoint is left unconfigured for those old lists.
+
+The point editor supports endpoint selection, marker movement, Undo, reset-to-defaults, and Done. Individual points can be tested. The editor and tap-debug crosshair use full-screen overlay windows; the debug marker is non-touchable and appears only after a gesture completes.
 
 ### Tap execution and current smoke test
 
@@ -207,23 +231,29 @@ One device reported an Android warning when installing the sideloaded APK. The a
 
 ## Roadmap
 
-The next development stage should be the clicker and guarded action sequence, but **preconfigured endpoint profiles should come first**. The clicker must not be built around coordinates that every user has to discover manually, and it must not blindly tap on timers alone.
+The first built-in endpoint profile is now implemented for the screenshot-verified 20:9 landscape layout. The next development stage is **P1 — the guarded clicker**. It must not blindly tap on timers alone.
 
-### P0 — Built-in endpoint profiles (next)
+### P0 — Built-in endpoint profiles — implemented for the first layout
 
-Replace the current empty-by-default Android point map with built-in, versioned profiles for supported NTE layouts.
+The APK now ships a versioned JSON profile for the 20:9 landscape layout derived from the three 2244×1008 reference screenshots.
 
-Design:
+Implemented:
 
-- Keep the four semantic endpoint IDs: Shop, Hammer, Exit, Claim.
-- Ship profile data inside the APK (for example, a versioned JSON resource); SharedPreferences should store only user overrides, not be the only source of coordinates.
-- Select a profile automatically from the captured game-window layout: orientation, captured dimensions/aspect ratio, and a known UI layout.
-- Express endpoints relative to the game content area, then map them to full-display gesture coordinates. Do not assume that captured-window dimensions always reveal the window's screen-space origin.
-- Start with the validated 2244×1008 landscape layout.
-- Fail closed when the layout is unknown or ambiguous: do not send a guessed tap. Keep manual correction as an optional diagnostic fallback, not the normal setup path.
-- Preserve semantic labels and per-screen availability: Shop belongs to the event menu, Hammer to its action screen, Exit to the shop flow, and Claim to the reward screen.
+- The four semantic endpoint IDs remain Shop, Hammer, Exit, and Claim.
+- Profile data is packaged inside the APK; SharedPreferences stores only user overrides.
+- The profile is selected by landscape orientation and a strict aspect-ratio match (±0.01).
+- Endpoints are stored as normalized full-display coordinates and converted to current screen pixels when dispatched.
+- Unsupported layouts receive no built-in points and still require manual calibration.
+- User-edited positions take precedence; Reset restores the built-in profile.
+- The first profile assumes NTE fills the display. Arbitrary app-window offsets are not inferred from MediaProjection dimensions.
 
-**Reference material available now:** the 2026-12-03 screenshots confirm the event-menu energy/Shop screen and the gameplay income screen at 2244×1008. They do not yet establish reliable tap coordinates for every endpoint/state (especially Hammer, Exit, and Claim). Those points must be anchored to clear reference frames or detected UI elements before a built-in profile is considered safe.
+Remaining P0 validation:
+
+- Test the four points individually on the actual device, especially Shop near the bottom edge.
+- Confirm that the actual device display and selected NTE window share the assumed full-display coordinate space.
+- Add more profiles only after reference points are individually verified.
+
+**Reference material:** the three 2026-12-03 screenshots show the event-menu Shop button, gameplay Hammer and top-left Exit controls, and the result-screen Claim button.
 
 ### P1 — Guarded clicker
 
