@@ -1,87 +1,264 @@
 # HHT Mobile — Android prototype
 
-> Experimental branch: `android/mobile-overlay-prototype`. The Android companion is a prototype and is not yet a release build.
+> Experimental branch: `android/mobile-overlay-prototype`. This is an Android companion prototype for Hethereau Hobbies Tool (HHT), not a production release. The Windows/Linux desktop application remains separate and is not modified by this Android module.
 
-HHT Mobile combines an on-screen HHT control panel, a dedicated income OCR crop, and named tap endpoints for Neverness to Everness.
+HHT Mobile provides an on-screen control panel, user-approved screen capture, local counter OCR, and Android tap automation primitives for the **Owner Selection / Подборка владельца** flow in Neverness to Everness (NTE).
+
+## Current status — 2026-12-03
+
+- **Android package:** `com.m1stor.hhtmobile.debug`
+- **Version:** `0.1.1-prototype` (`versionCode = 2`; debug version name has the `-debug` suffix)
+- **Latest validated CI build:** Android prototype APK, run **#272**, commit `478cf63da32a003d54d89e57c024a1c40d1fee3e`
+- **CI result:** unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
+- **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
+- **Automation:** four named endpoint types and a guarded one-pass tap smoke test exist; full OCR-controlled automation is not implemented
+- **Point setup:** Android currently requires the user to calibrate all four points. Built-in point profiles are a planned replacement, not an existing feature.
 
 ## Included
 
-- Bilingual (English/Russian) one-time onboarding and control screens.
-- Permission setup for overlay display, battery restrictions, notifications, and optional tap automation. Screen capture permission is requested when starting capture, not during onboarding.
-- Floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, ordered endpoint smoke-test sequence, and one Quit HHT action.
-- Adaptive screen capture through Android MediaProjection.
-- On-device Tesseract 5 OCR through Tesseract4Android, using one persistent engine instance on a dedicated worker thread.
-- Income and energy use separate narrow crops containing only the numeric counter. Tesseract is configured for a single text line, numeric classification, and the whitelist `0123456789/`.
-- Counters are first read at their captured resolution. If the strict ratio parser rejects the result, HHT retries once with a 2× grayscale/contrast-enhanced crop.
-- The English `tessdata_fast` model is downloaded by a script and SHA-1 Git-blob verified before CI builds the APK. The verified model is packaged into the APK assets and copied into the app-private directory on first OCR use.
+- Bilingual (English/Russian) onboarding and control screens.
+- Draggable floating HHT panel with Start/Scan, Pause/Resume, Stop, endpoint editing, individual endpoint test, ordered tap smoke test, and one Quit HHT action.
+- User-approved Android MediaProjection capture in a visible foreground service.
+- Dynamic capture resizing through `MediaProjection.Callback.onCapturedContentResize()`; the virtual display and ImageReader surface follow the selected content size.
+- On-device Tesseract 5 OCR through Tesseract4Android 4.9.0, using one persistent engine instance on a dedicated worker thread.
+- Separate income and event-menu energy crops, strict ratio parsing, contrast retry, and two-frame confirmation for energy.
+- OCR diagnostics in the floating panel and Android logcat.
+- Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
+- Local endpoint storage in app-private SharedPreferences.
+- A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
+
+## Important: choose app/window capture, not full-display capture
+
+**Known-good on-device setting:** in Android's MediaProjection chooser, select the NTE game as an **app/window**. Do not select the entire display for the current calibrated OCR workflow.
+
+This is the capture mode confirmed by the physical-device test on 2026-12-03. After selecting the game window, the income and energy OCR results matched the visible game counters. Full-display capture previously produced unreliable OCR crops because the captured composition could include a different layout/letterboxing and the floating HHT overlay.
+
+The Android 14+ resize callback is implemented as an additional safeguard:
+
+1. Android reports the selected content width and height through `onCapturedContentResize()`.
+2. HHT resizes the `VirtualDisplay`.
+3. HHT creates a matching `ImageReader`, switches the display surface, and closes the previous reader.
+4. A fresh frame is requested before OCR resumes.
+
+The callback reports the captured content dimensions, not an arbitrary screen-space origin. Current tap dispatch is still calibrated against the full display; see [Predefined tap profiles](#roadmap) before extending taps to non-fullscreen or differently positioned app windows.
+
+The user must approve each capture session through the Android system prompt. HHT does not retain or reuse a MediaProjection token. If Android offers an app/window selection, choose the NTE game. Selecting the entire display can include other visible UI and is not the validated mode for the fixed HUD crops.
+
+## On-device OCR validation — 2026-12-03
+
+The two screenshots in the latest device test are the current reference examples. Both are landscape captures at **2244×1008**.
+
+| Screen state | Expected counter | Observed OCR | Confidence | Interpretation |
+|---|---:|---|---:|---|
+| Owner Selection gameplay / income row | `0/2100` | `raw=0/2100` | 11 | Correct value, but low confidence; require stronger confirmation before automating from this reading |
+| Event menu / energy row | `538/700` | `raw=538/700` | 96 | Correct, high-confidence energy read; confirmed and stored |
+| Event menu / income crop | No income row visible | `raw=<empty>` | 0 | Expected for this screen; not an OCR failure |
+
+When the game leaves the event menu, the last confirmed energy value is retained. The test panel showed `538/700` retained while the income gameplay screen was active.
+
+The confidence score is Tesseract's `meanConfidence()` value on a 0–100 scale. It is currently diagnostic only; it is **not yet a confidence threshold or an automation safety gate**. In particular, the income example `0/2100` was read correctly despite confidence 11. The future clicker must confirm income across repeated reads and must not rely on one low-confidence result.
+
+## OCR engine and image processing
+
+HHT uses Tesseract 5 through `Tesseract4Android` (OpenMP 4.9.0). The engine is initialized once on a dedicated OCR worker because `TessBaseAPI` is not thread-safe.
+
+Tesseract configuration:
+
+- Language/model: English `eng`
+- Engine mode: `OEM_LSTM_ONLY`
+- Page segmentation: `PSM_SINGLE_LINE`
+- Numeric classification enabled
+- Character whitelist: `0123456789/`
+
+The `eng.traineddata` file is the `tessdata_fast` 4.0.0 English LSTM model. CI downloads it from the upstream repository and verifies its Git blob SHA before packaging. The verified model is included in APK assets and copied into the app-private directory on first OCR use. The model's `COPYING` text is included in the APK assets.
+
+### Income crop
+
+Calibrated against the supplied 2244×1008 game screenshots:
+
+- X: 83.5–92.5% of captured frame width
+- Y: 8.5–16.0% of captured frame height
+- At 2244×1008: approximately **202×76 px**
+
+The crop targets only the numeric income ratio in the upper-right HUD row. It is processed when the event-menu energy panel is not considered present.
+
+### Energy crop
+
+Calibrated against the supplied 2244×1008 game screenshots:
+
+- X: 77.0–84.5% of captured frame width
+- Y: 0.5–8.0% of captured frame height
+- At 2244×1008: approximately **169×75 px**
+
+The crop excludes the adjacent plus and close icons. Energy is only treated as event-menu energy when the full frame also contains the visual fingerprint of the wide, bright `Открыть магазин` button near the bottom-right. This prevents the same energy ratio on a reward screen from being mistaken for the event menu.
+
+### OCR preprocessing and parsing
+
+1. HHT crops the narrow counter region from the latest captured frame.
+2. Tesseract first reads the crop at its captured size.
+3. If the strict parser rejects the result, HHT retries once with a 2× enlarged, grayscale, contrast-enhanced crop.
+4. The parser accepts complete `current / maximum` ratios and validates numeric bounds.
+5. The income and energy values are presented separately.
+
+Energy-specific rules:
+
+- Require one unambiguous full ratio.
+- Reject a lone number, impossible values where current exceeds maximum, and conflicting ratios.
+- Require the same pair in two consecutive captured frames before storing it as confirmed.
+- Keep the last confirmed value when the menu disappears.
+- After three consecutive menu/ratio misses, leave the event-menu state and resume income scanning.
+
+Income-specific rules:
+
+- Parse the income crop separately from energy.
+- Reject impossible values where current exceeds maximum.
+- A missing income row on the event-menu screen is expected and should not be treated as a failed gameplay read.
+- A repeated-read confirmation and minimum confidence policy still need to be added before income can drive automated taps.
+
+### OCR diagnostics
+
+The floating panel now exposes a compact diagnostic line for each counter:
+
+- `frame`: full MediaProjection frame dimensions
+- `crop`: dimensions of the OCR region
+- `conf`: Tesseract mean confidence (0–100)
+- `luma`: sampled luminance range, percentage of bright pixels, dark pixels, and transparent pixels
+- `raw`: text returned by Tesseract before ratio formatting
+
+Example format (illustrative, not a measured result):
+
+```text
+frame=2244x1008 crop=202x76 conf=87
+luma={Y=2-248 white=17% black=30% alpha0=0%}
+raw=0/2100
+```
+
+These diagnostics separate several failure classes: wrong frame geometry, a blank/black crop, OCR initialization/runtime errors, and text that Tesseract sees but the ratio parser rejects.
+
+### Image.Plane conversion
+
+The captured RGBA `Image.Plane` is copied row-by-row into a tightly packed bitmap. The frame reader validates pixel format, pixel stride, row stride, and buffer length rather than assuming Android's row padding can be represented as a simple padded bitmap width. OCR receives only the corresponding counter crop.
 
 ## Owner Selection tap endpoints
 
-The Android configuration now has four named endpoints, matching the Owner Selection flow:
+The Android configuration has four semantic endpoint types:
 
-1. **Shop** — `Магазин`, the button near the bottom of the event screen
-2. **Hammer** — `Молоток`, the repeated income action inside the shop
-3. **Exit (ESC)** — the visible in-game exit/back button on the phone
+1. **Shop** — `Магазин`, the event-menu button that opens the shop
+2. **Hammer** — `Молоток`, the repeated income-producing action in the shop flow
+3. **Exit (ESC)** — the visible in-game exit/back button
 4. **Claim reward** — `Получить`, the reward-screen button
 
-The desktop reference positions are relative to a 1600×900 game client: Shop (1435, 838), Hammer (65, 383), Claim reward (968, 699). They are reference points only; Android stores separately calibrated normalized coordinates for the current screen.
+The desktop reference positions are relative to a 1600×900 game client: Shop (1435, 838), Hammer (65, 383), Claim reward (968, 699). They are desktop reference points only; they must not be copied directly into Android coordinates.
 
-The point editor asks the user to select an action and then tap its matching game button. Its top grip can be dragged out of the way, and saved markers can be dragged for fine adjustment. The full display is available for calibration, including the bottom game area. `Undo` restores the previous endpoint map, `Clear` removes all endpoints, and `Done` saves the configuration.
+### Current Android point storage
 
-The endpoint map is saved locally on the phone in app-private `SharedPreferences` storage and survives app restarts. Coordinates are normalized from raw display pixels (`MotionEvent.rawX` / `rawY`) and checked against the saved aspect ratio; changing orientation or aspect ratio requires recalibration. The point editor, saved markers, and tap-debug crosshair use full-screen overlay windows with `FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, so they share the display origin used by `GestureDescription`. Existing coordinate profiles are preserved by this update.
+The current Android implementation does **not** ship with preconfigured coordinates. The user must currently open the point editor and calibrate all four endpoints.
 
-A legacy anonymous list of up to three saved points is migrated in its original order to Shop, Hammer, and Claim reward. The new Exit endpoint is left unconfigured until the user calibrates it.
+- `TapPointStore` persists a named map in app-private SharedPreferences.
+- Each point stores normalized `xRatio`, `yRatio`, and the display aspect ratio.
+- Coordinates are captured from raw display pixels and dispatched as full-display pixels.
+- The current coordinate schema is versioned. A schema-version change invalidates old coordinates because earlier builds mixed raw display and local overlay-window coordinates.
+- A legacy anonymous list is migrated in the established order Shop, Hammer, Claim reward. The Exit endpoint is left unconfigured.
+- Changing screen orientation/aspect ratio requires recalibration under the current implementation.
 
-Each endpoint can be tested individually. The **Test cycle** button runs a guarded one-tap sequence in the order Shop → Hammer (once) → Exit → Claim reward, after confirmation. This is only an endpoint smoke test, not the OCR-controlled repeated hammer loop or a screen-transition-aware automation cycle. Run it only from the Owner Selection event screen, and expect the reward button to be tapped at the end. Single-point tests send the exact calibrated display pixel to `dispatchGesture()` without adding or subtracting status-bar or navigation-bar offsets. Tap duration follows `ViewConfiguration.getTapTimeout()`, as in Android CTS. After Android completes the injected gesture, a short non-touchable crosshair is drawn in a full-screen overlay using the same coordinate origin as the calibration editor; the panel reports the exact `(x, y)` and display size. A completed Accessibility gesture confirms Android completed the injection; it does not prove that the game accepted the tap.
+The point editor supports endpoint selection, marker movement, Undo, Clear, and Done. Individual points can be tested. The editor and tap-debug crosshair use full-screen overlay windows; the debug marker is non-touchable and appears only after a gesture completes.
 
-**Exit (ESC) is a coordinate endpoint on Android** because the game displays an on-screen button. It belongs between income completion and Claim reward. Android system Back remains a separate OS navigation action and is not tapped by HHT. All four endpoints can be tested individually; the complete automatic cycle remains disabled until its screen transitions and OCR conditions are implemented.
-
-## Tap automation and privacy
+### Tap execution and current smoke test
 
 Tap execution requires the user to enable **HHT Tap Control** manually in Android Accessibility settings. Android does not allow HHT to enable this access silently.
 
-The service uses Android's `AccessibilityService.dispatchGesture()` API to send a tap at a saved coordinate. Its configuration sets `canPerformGestures=true` and `canRetrieveWindowContent=false`: it can perform the gesture requested by the user, but it does not inspect the game's accessibility tree or read other apps' UI text.
+The service uses `AccessibilityService.dispatchGesture()`. Its configuration sets:
 
-## Energy and income scan lifecycle
+- `canPerformGestures=true`
+- `canRetrieveWindowContent=false`
 
-Android now has a separate energy OCR path alongside the existing income OCR:
+It can perform user-configured gestures but does not inspect the game's accessibility tree or read other apps' UI text.
 
-- Energy is read from a narrow top-right crop calibrated against the supplied 2244×1008 phone screenshots (`x=77.0–84.5%`, `y=0.5–8.0%` of the captured frame). The crop excludes the adjacent plus and close icons.
-- The crop must contain one unambiguous full `current / maximum` ratio. A lone number, an impossible value where current exceeds maximum, or conflicting ratios are rejected.
-- The full frame must also contain the wide, bright `Открыть магазин` button fingerprint in the bottom-right. This extra visual gate matters because the energy ratio is also visible on the reward screen, before reward cost is deducted.
-- The exact same energy pair must be recognized in two consecutive captured frames before it is stored as confirmed.
-- While the energy ratio and event-menu button fingerprint remain visible, Android treats the event-menu energy panel as present and continues checking it.
-- When the menu fingerprint/ratio disappears for three consecutive frames, Android leaves the energy-menu state and resumes the normal income crop. The last confirmed energy value is retained; missing energy OCR never clears it.
-- When the energy region and menu fingerprint reappear after the challenge/reward flow, the new value must be confirmed twice before replacing the retained value.
-- The floating HHT panel displays the current energy OCR state separately from income.
+The current **Test cycle** performs one guarded pass:
 
-**The crop coordinates are calibrated against the two attached 2244×1008 phone screenshots.** The income counter crop is `x=83.5–92.5%`, `y=8.5–16.0%`; the energy crop is `x=77.0–84.5%`, `y=0.5–8.0%`. In both cases the number-only crop was checked visually against the supplied images. The bottom-right `Открыть магазин` fingerprint also matches the attached event-menu frame. This does not yet prove that the live MediaProjection frame is pixel-identical to the supplied screenshots; an on-device run with this build is still required. When no energy ratio is found, HHT continues to show the raw recognized text from the crop.
+`Shop → Hammer (once) → Exit → Claim reward`
 
-This is energy recognition and retention only. The Android worker does not yet use energy to decide whether to start another cycle; that safety gate belongs to the later OCR-driven automation state machine.
+It asks for confirmation, hides HHT overlays before injecting taps, and dispatches one tap at a time. Current fixed waits after successful gesture completion are:
 
-## OCR engine and calibration
+- Shop: 2500 ms
+- Hammer: 1400 ms
+- Exit: 2200 ms
+- Claim reward: 800 ms
 
-HHT uses Tesseract 5 through the Android wrapper `Tesseract4Android` (OpenMP 4.9.0). The engine is initialized once on a dedicated OCR worker because `TessBaseAPI` is not thread-safe. It uses `OEM_LSTM_ONLY`, `PSM_SINGLE_LINE`, numeric classification, and a whitelist containing only digits and `/`. This avoids treating unrelated labels or icons as useful OCR output.
+These waits are transition delays, not visual confirmation. The smoke test does **not** verify that the game actually changed screens, does not repeat Hammer until a target is reached, and is not the OCR-controlled automation loop. A completed Accessibility gesture confirms Android completed the injection; it does not prove that the game accepted the tap.
 
-The `eng.traineddata` file is the `tessdata_fast` 4.0.0 English LSTM model. The build downloads it from the upstream repository and verifies its Git blob SHA before packaging. The upstream model data and the Tesseract4Android wrapper are Apache-2.0; the model's `COPYING` text is included in the APK assets at `tessdata/COPYING`.
+The visible in-game Exit button is a coordinate endpoint. Android system Back remains a separate OS navigation action and is not tapped by HHT.
 
-The attached screenshots place the income counter digits at approximately 83.5–92.5% of screen width and 8.5–16.0% of screen height. Energy is cropped separately at 77.0–84.5% width and 0.5–8.0% height. Both crops were inspected against the supplied screenshots. If the game changes its interface, aspect ratio, or HUD placement, either crop may need recalibration.
+## Permissions, privacy, and Play Protect
 
-The same `Image.Plane` row-by-row extraction pattern used by ScreenTranslation is used to create a tightly packed RGBA bitmap. The frame reader validates pixel format, pixel stride, row stride and buffer length rather than assuming Android's row padding can be represented as a simple padded bitmap width. OCR then receives only the corresponding counter crop.
+Manifest permissions currently include:
 
-## Permissions and Android behaviour
+- `SYSTEM_ALERT_WINDOW` — required for the floating HHT panel
+- `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PROJECTION` — required for the visible screen-capture foreground service
+- `POST_NOTIFICATIONS` — used for the ongoing capture notification
 
-- Minimum Android version: Android 8.0 (API 26), required for `TYPE_APPLICATION_OVERLAY`.
-- The user must explicitly allow HHT to display over other apps.
-- The user must approve each screen-capture session through the Android system prompt when capture is started. HHT does not retain or reuse a MediaProjection token. Screen capture is not part of onboarding because it is required on each start anyway.
-- On Android 14+, HHT follows `MediaProjection.Callback.onCapturedContentResize()` and resizes both the virtual display and ImageReader surface to the selected app/display region. This prevents fixed HUD crops from being shifted by system-added letterboxing when the user shares a single app window.
-- Screen capture runs in a foreground service with the `mediaProjection` service type.
-- The service registers `MediaProjection.Callback` and releases its virtual display and image reader when capture stops.
-- The user must separately enable HHT Tap Control in Accessibility settings before taps can be sent. Its service can dispatch user-configured gestures but has `canRetrieveWindowContent=false` and does not read other apps' UI tree.
-- HHT does not request `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; the active screen-capture session uses the user-approved MediaProjection foreground service.
-- The floating HHT panel and point editor reserve visible system-bar insets; hidden navigation bars do not create an artificial no-tap area at the bottom of the game.
-- If the user selects the entire display in the Android capture prompt, the overlay may also appear in the captured image. Select the game app/window when Android offers that option.
-- Play Protect or other Android installation verification is controlled by the operating system; HHT does not attempt to bypass it.
+HHT does **not** request `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; the previous battery-optimisation exemption flow has been removed. Screen capture runs only after the user approves the Android system prompt and remains visible through the foreground-service notification.
+
+The Accessibility service must be enabled separately by the user. It can dispatch taps but cannot retrieve other apps' window content.
+
+### Sideload warning
+
+One device reported an Android warning when installing the sideloaded APK. The application does not attempt to bypass Play Protect or suppress Android verification. Removing the unnecessary battery-optimisation exemption reduced requested privileges, but it does not establish why Play Protect showed the warning. The APK's CI signing certificate is verified; certificate consistency alone does not guarantee Play Protect approval. Any genuine malware verdict must be reviewed through Google's supported process.
+
+## Roadmap
+
+The next development stage should be the clicker and guarded action sequence, but **preconfigured endpoint profiles should come first**. The clicker must not be built around coordinates that every user has to discover manually, and it must not blindly tap on timers alone.
+
+### P0 — Built-in endpoint profiles (next)
+
+Replace the current empty-by-default Android point map with built-in, versioned profiles for supported NTE layouts.
+
+Design:
+
+- Keep the four semantic endpoint IDs: Shop, Hammer, Exit, Claim.
+- Ship profile data inside the APK (for example, a versioned JSON resource); SharedPreferences should store only user overrides, not be the only source of coordinates.
+- Select a profile automatically from the captured game-window layout: orientation, captured dimensions/aspect ratio, and a known UI layout.
+- Express endpoints relative to the game content area, then map them to full-display gesture coordinates. Do not assume that captured-window dimensions always reveal the window's screen-space origin.
+- Start with the validated 2244×1008 landscape layout.
+- Fail closed when the layout is unknown or ambiguous: do not send a guessed tap. Keep manual correction as an optional diagnostic fallback, not the normal setup path.
+- Preserve semantic labels and per-screen availability: Shop belongs to the event menu, Hammer to its action screen, Exit to the shop flow, and Claim to the reward screen.
+
+**Reference material available now:** the 2026-12-03 screenshots confirm the event-menu energy/Shop screen and the gameplay income screen at 2244×1008. They do not yet establish reliable tap coordinates for every endpoint/state (especially Hammer, Exit, and Claim). Those points must be anchored to clear reference frames or detected UI elements before a built-in profile is considered safe.
+
+### P1 — Guarded clicker
+
+Implement one-shot taps first, then the repeated Hammer loop:
+
+1. Confirm the current screen state.
+2. Dispatch exactly one tap.
+3. Wait for Android's gesture callback.
+4. Wait for the game animation/transition.
+5. Capture and inspect a new frame.
+6. Continue only if the expected state/counter change is confirmed.
+
+The repeated Hammer loop must support Pause and Stop, prevent overlapping gestures, and slow down near the income target. A low-confidence or contradictory OCR result must stop the loop rather than trigger another blind tap.
+
+### P2 — Owner Selection state machine
+
+Build the full action flow as explicit states:
+
+`EVENT_MENU → SHOP_OPENING → SHOP_READY → INCOME_LOOP → EXITING_SHOP → REWARD_SCREEN → CLAIMING → VERIFY_RETURN`
+
+- Read and confirm energy in the event menu before starting.
+- Open Shop and verify that the shop screen is visible.
+- Use the built-in Hammer endpoint in a controlled loop.
+- Confirm income progress from repeated OCR reads; switch to one-hit/one-scan precision mode near the target.
+- Tap Exit and verify the reward/menu transition.
+- Tap Claim only when the reward screen is confirmed.
+- Verify that the flow returned to the expected event-menu state and refresh energy.
+- On any unexpected screen, missing endpoint, low-confidence OCR, or failed gesture, pause and report the reason instead of guessing.
+
+### P3 — Device/layout coverage
+
+- Add additional built-in profiles only after reference screenshots and tap targets are verified.
+- Test different supported aspect ratios, display densities, app-window sizes, and Android versions.
+- Add repeatable on-device diagnostics and regression screenshots for both OCR crops and each endpoint.
+- Revisit Play Protect feedback using the exact device warning text and Google's supported review path.
 
 ## Build
 
@@ -93,33 +270,42 @@ Requirements:
 - Gradle 9.6.0
 - Android Gradle Plugin 9.5.0
 
-Before a local build, download and verify the trained data model from the `android/` directory:
+From the `android/` directory:
 
 ```bash
 bash scripts/download_tesseract_model.sh
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The workflow runs the same download script automatically before building. The model binary is intentionally not committed to Git; the script checks its expected Git blob SHA before placing it in `app/src/main/assets/tessdata/`.
+The model binary is intentionally not committed to Git. The script downloads the pinned upstream `eng.traineddata`, checks its expected Git blob SHA, and places it in `app/src/main/assets/tessdata/`.
 
-Debug APK output:
+The Android workflow uses Google's public Maven Central mirror before Maven Central, with Maven Central retained as a fallback. Gradle dependency caching is enabled for the trusted in-repository Android branch; fork pull requests remain cache-read-only. This was added after run #267 failed because Maven Central returned repeated HTTP 429 responses. Run #268 passed after the mirror/cache change.
+
+CI output:
 
 ```
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The branch includes an Android GitHub Actions workflow that builds this debug APK and uploads it as an artifact. This repository snapshot does not yet include a Gradle wrapper.
+The workflow runs:
 
+```bash
+gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+```
+
+It then verifies the APK certificate against the configured persistent development keystore and uploads the `HHT-Mobile-debug` artifact for 14 days.
+
+The repository does not yet include a Gradle Wrapper.
 
 ## Updating development APKs without uninstalling
 
-Debug builds use the application ID `com.m1stor.hhtmobile.debug`. Android allows an update only when the package ID and signing certificate match. GitHub-hosted runners generate a temporary default debug key, so builds signed with that fallback may not update each other.
+Debug builds use application ID `com.m1stor.hhtmobile.debug`. Android allows an update only when the package ID and signing certificate match. CI uses the persistent development signing key when the repository Actions secrets are configured.
 
-To make CI debug APKs update-installable, configure these repository Actions secrets (Settings → Secrets and variables → Actions):
+Required repository Actions secrets:
 
-- `HHT_DEBUG_KEYSTORE_BASE64`: base64 contents of the dedicated development keystore file provided separately
-- `HHT_DEBUG_KEYSTORE_PASSWORD`: keystore password
-- `HHT_DEBUG_KEY_ALIAS`: `hht-debug`
-- `HHT_DEBUG_KEY_PASSWORD`: key password
+- `HHT_DEBUG_KEYSTORE_BASE64` — base64 contents of the dedicated development keystore
+- `HHT_DEBUG_KEYSTORE_PASSWORD` — keystore password
+- `HHT_DEBUG_KEY_ALIAS` — alias (currently `hht-debug`)
+- `HHT_DEBUG_KEY_PASSWORD` — key password
 
-Once the secrets are configured, CI signs all debug APKs with the same certificate. Keep this key private and do not use it to sign production releases. Pull-request builds without secrets use the default runner key and are not guaranteed to be update-compatible. If an APK signed with the runner's temporary key is already installed, Android requires a **one-time uninstall** to switch certificates. Install the first APK signed with the persistent key after that; subsequent CI APKs should update in place. CI now verifies the APK certificate against the configured keystore.
+Keep this key private and do not use it to sign production releases. CI verifies the APK certificate when the key is configured. If an APK signed with a different temporary key is already installed, Android requires a one-time uninstall to switch certificates; subsequent builds signed with the same persistent key should update in place.
