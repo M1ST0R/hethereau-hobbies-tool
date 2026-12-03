@@ -335,7 +335,7 @@ class ScreenCaptureService : Service() {
                 result.fold(
                     onSuccess = { recognizedText ->
                         lastEnergyOcrText = recognizedText
-                            .replace(Regex("""\\s+"""), " ")
+                            .replace(Regex("""\s+"""), " ")
                             .trim()
                             .take(80)
                         val reading = CounterOcr.parseEnergy(recognizedText)
