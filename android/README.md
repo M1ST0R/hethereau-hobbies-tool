@@ -12,7 +12,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - **CI result:** run #277 unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
 - **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
 - **Capture cadence:** idle OCR runs once every 7 seconds; clicker verification can force an immediate income scan
-- **Automation:** four named endpoint types and a guarded one-pass tap smoke test exist; full OCR-controlled automation is not implemented
+- **Automation:** P1 guarded Shop → Hammer clicker is implemented; Exit and Claim automation remain P2
 - **Point setup:** the built-in `NTE 20:9 landscape` profile has been physically verified on-device; all four endpoints and the reset-to-default action work.
 - **Background OCR:** idle OCR runs every 7 seconds; the clicker can request an immediate income-only scan after each action.
 - **Clicker:** guarded Shop → Hammer loop is implemented. Each hit is followed by OCR confirmation; Exit and Claim remain manual until P2.
@@ -194,7 +194,7 @@ A completed Android gesture confirms that Android dispatched the input; the clic
 
 The point editor supports endpoint selection, marker movement, Undo, reset-to-defaults, and Done. Individual points can be tested. The editor and tap-debug crosshair use full-screen overlay windows; the debug marker is non-touchable and appears only after a gesture completes.
 
-### Tap execution and current smoke test
+### Tap execution and guarded clicker
 
 Tap execution requires the user to enable **HHT Tap Control** manually in Android Accessibility settings. Android does not allow HHT to enable this access silently.
 
@@ -205,18 +205,22 @@ The service uses `AccessibilityService.dispatchGesture()`. Its configuration set
 
 It can perform user-configured gestures but does not inspect the game's accessibility tree or read other apps' UI text.
 
-The current **Test cycle** performs one guarded pass:
+The floating panel provides three endpoint tools: edit the built-in profile, test an individual endpoint, and start/stop the guarded clicker.
 
-`Shop → Hammer (once) → Exit → Claim reward`
+The P1 clicker currently performs:
 
-It asks for confirmation, hides HHT overlays before injecting taps, and dispatches one tap at a time. Current fixed waits after successful gesture completion are:
+1. Require active screen capture and a confirmed energy reading from the Owner Selection event menu.
+2. Require the Accessibility tap service to be enabled and connected.
+3. Tap **Shop** and wait **3,000 ms** after Android's gesture callback for the game's approximately three-second countdown.
+4. Force an income-only OCR frame, bypassing the normal 7-second idle interval and the energy crop.
+5. Require two matching, valid income readings. The current minimum accepted Tesseract confidence is 8/100; the known `0/2100` sample scored 11 and is accepted only with the second matching read.
+6. Tap **Hammer** once, wait **1,400 ms** for the game animation, then force another income-only read.
+7. Require the income to increase and confirm the new value with two matching readings before another Hammer tap.
+8. Stop at the income target, or stop safely on invalid/low-confidence OCR, a changed maximum, a backwards value, a tap failure, timeout, or repeated lack of progress.
 
-- Shop: 2500 ms
-- Hammer: 1400 ms
-- Exit: 2200 ms
-- Claim reward: 800 ms
+The floating panel's **Stop clicker** control interrupts the loop. The main HHT **ON/OFF** switch also stops the clicker and screen capture. OCR has no separate Pause or Stop controls; while capture is enabled, idle OCR runs every **7 seconds**.
 
-These waits are transition delays, not visual confirmation. The smoke test does **not** verify that the game actually changed screens, does not repeat Hammer until a target is reached, and is not the OCR-controlled automation loop. A completed Accessibility gesture confirms Android completed the injection; it does not prove that the game accepted the tap.
+P1 currently ends when the income target is reached. It does **not** tap Exit or Claim yet; those screen transitions and actions belong to P2. Android reporting that a gesture completed is not proof that the game accepted it—the clicker requires OCR-confirmed income progress after each Hammer tap.
 
 The visible in-game Exit button is a coordinate endpoint. Android system Back remains a separate OS navigation action and is not tapped by HHT.
 
@@ -264,7 +268,8 @@ P0 validation completed on the user's device on 2026-12-03:
 
 ### P1 — Guarded clicker — implemented
 
-- Main app home now has one large HHT ON/OFF button and a reminder to choose the NTE app window in Android's capture picker, not the entire display.
+- Main app home has one large HHT ON/OFF button, without the old Scan once, Stop capture, Exit HHT, module, or settings controls.
+- A reminder asks the user to choose the NTE app window in Android's capture picker, not the entire display.
 - Idle OCR runs in the background once every **7 seconds**. There are no scan Pause/Stop buttons; switching HHT off ends capture.
 - The floating panel shows counter status, endpoint editing/testing, and a guarded clicker Start/Stop control.
 - The clicker waits 3,000 ms after Shop for the game's startup countdown, then confirms income with two OCR readings.
@@ -286,21 +291,6 @@ Build the remaining flow as explicit states:
 - Tap Claim only when the reward screen is confirmed.
 - Verify that the flow returned to the expected event-menu state and refresh energy.
 - On any unexpected screen, missing endpoint, low-confidence OCR, or failed gesture, stop and report the reason instead of guessing.
-
-### P2 — Owner Selection state machine
-
-Build the full action flow as explicit states:
-
-`EVENT_MENU → SHOP_OPENING → SHOP_READY → INCOME_LOOP → EXITING_SHOP → REWARD_SCREEN → CLAIMING → VERIFY_RETURN`
-
-- Read and confirm energy in the event menu before starting.
-- Open Shop and verify that the shop screen is visible.
-- Use the built-in Hammer endpoint in a controlled loop.
-- Confirm income progress from repeated OCR reads; switch to one-hit/one-scan precision mode near the target.
-- Tap Exit and verify the reward/menu transition.
-- Tap Claim only when the reward screen is confirmed.
-- Verify that the flow returned to the expected event-menu state and refresh energy.
-- On any unexpected screen, missing endpoint, low-confidence OCR, or failed gesture, pause and report the reason instead of guessing.
 
 ### P3 — Device/layout coverage
 
