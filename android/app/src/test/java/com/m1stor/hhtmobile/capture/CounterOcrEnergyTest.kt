@@ -22,6 +22,19 @@ class CounterOcrEnergyTest {
     }
 
     @Test
+    fun parsesIncomeRatioWithLeadingLabelAndGroupedMaximum() {
+        assertEquals(
+            CounterOcr.CounterValue(0, 2_100),
+            CounterOcr.parseIncome("Доход 0 / 2 100")
+        )
+    }
+
+    @Test
+    fun rejectsIncomeRatioWhenCurrentExceedsMaximum() {
+        assertNull(CounterOcr.parseIncome("2 101 / 2 100"))
+    }
+
+    @Test
     fun rejectsNumeratorAboveMaximum() {
         assertNull(CounterOcr.parseEnergy("710/700"))
     }
