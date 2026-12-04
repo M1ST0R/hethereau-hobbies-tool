@@ -18,10 +18,12 @@ import kotlin.math.roundToInt
 class TapAccessibilityService : AccessibilityService() {
     companion object {
         private const val SHOP_TRANSITION_DELAY_MS = 3_000L
-        private const val HAMMER_ANIMATION_DELAY_MS = 120L
+        private const val HAMMER_ANIMATION_DELAY_MS = 180L
         private const val EXIT_TRANSITION_DELAY_MS = 2_200L
         private const val CLAIM_SETTLE_DELAY_MS = 800L
         private const val MAX_ASPECT_DELTA = 0.12f
+        private const val MAX_GESTURE_ATTEMPTS = 3
+        private const val GESTURE_RETRY_DELAY_MS = 300L
 
         @Volatile
         private var activeService: TapAccessibilityService? = null
@@ -68,6 +70,8 @@ class TapAccessibilityService : AccessibilityService() {
     private var screenWidth = 0
     private var screenHeight = 0
     private var sequenceToken = 0
+    private var gestureAttempts = 0
+    private var gestureRetryScheduled = false
     private var lastDispatchedX = -1
     private var lastDispatchedY = -1
     private var completion: ((Boolean, String) -> Unit)? = null
@@ -109,6 +113,8 @@ class TapAccessibilityService : AccessibilityService() {
 
         sequencePoints = points.toList()
         sequenceIndex = 0
+        gestureAttempts = 0
+        gestureRetryScheduled = false
         screenWidth = width
         screenHeight = height
         lastDispatchedX = -1
@@ -131,6 +137,8 @@ class TapAccessibilityService : AccessibilityService() {
 
         val point = sequencePoints[sequenceIndex]
         val currentStep = sequenceIndex + 1
+        gestureAttempts += 1
+        gestureRetryScheduled = false
         val totalSteps = sequencePoints.size
         // TapPoint is calibrated in full-display pixels. GestureDescription
         // also uses screen pixels, so dispatch the exact saved position.
@@ -158,6 +166,8 @@ class TapAccessibilityService : AccessibilityService() {
                         if (!sequenceRunning || token != sequenceToken) return
                         // Do not create a SAW overlay between taps. On Android 12+
                         // an untrusted overlay can block subsequent injected input.
+                        gestureAttempts = 0
+                        gestureRetryScheduled = false
                         completedEndpoints += point.endpoint
                         sequenceIndex += 1
                         publishStepProgress(point.endpoint, sequenceIndex, totalSteps)
@@ -168,30 +178,74 @@ class TapAccessibilityService : AccessibilityService() {
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        if (sequenceRunning && token == sequenceToken) {
-                            finishSequence(
-                                false,
-                                "Android cancelled step $currentStep/$totalSteps (${endpointLabel(point.endpoint)})"
-                            )
-                        }
+                        retryCurrentGesture(
+                            token = token,
+                            currentStep = currentStep,
+                            totalSteps = totalSteps,
+                            endpoint = point.endpoint,
+                            reason = "Android cancelled the gesture"
+                        )
                     }
                 },
                 handler
             )
             if (!accepted && sequenceRunning && token == sequenceToken) {
-                finishSequence(
-                    false,
-                    "Android rejected step $currentStep/$totalSteps (${endpointLabel(point.endpoint)})"
+                retryCurrentGesture(
+                    token = token,
+                    currentStep = currentStep,
+                    totalSteps = totalSteps,
+                    endpoint = point.endpoint,
+                    reason = "Android rejected the gesture"
                 )
             }
         } catch (error: Exception) {
-            if (sequenceRunning && token == sequenceToken) {
-                finishSequence(
-                    false,
-                    "Gesture error at step $currentStep/$totalSteps (${endpointLabel(point.endpoint)}): ${error.javaClass.simpleName}"
-                )
-            }
+            retryCurrentGesture(
+                token = token,
+                currentStep = currentStep,
+                totalSteps = totalSteps,
+                endpoint = point.endpoint,
+                reason = "Gesture error: ${error.javaClass.simpleName}"
+            )
         }
+    }
+
+    /**
+     * Retry only gestures that Android explicitly rejects or cancels. A completed
+     * gesture is not replayed here; the clicker verifies game progress with OCR.
+     */
+    private fun retryCurrentGesture(
+        token: Int,
+        currentStep: Int,
+        totalSteps: Int,
+        endpoint: TapEndpoint,
+        reason: String
+    ) {
+        if (!sequenceRunning || token != sequenceToken || gestureRetryScheduled) return
+
+        if (gestureAttempts >= MAX_GESTURE_ATTEMPTS) {
+            finishSequence(
+                false,
+                "$reason at step $currentStep/$totalSteps (${endpointLabel(endpoint)}) after $gestureAttempts attempts"
+            )
+            return
+        }
+
+        val nextAttempt = gestureAttempts + 1
+        gestureRetryScheduled = true
+        sendBroadcast(
+            Intent(AppActions.ACTION_TAP_SEQUENCE_STATE)
+                .setPackage(packageName)
+                .putExtra(AppActions.EXTRA_TAP_RUNNING, true)
+                .putExtra(
+                    AppActions.EXTRA_TAP_STATUS,
+                    "Retrying ${endpointLabel(endpoint)} · attempt $nextAttempt/$MAX_GESTURE_ATTEMPTS"
+                )
+        )
+        handler.postDelayed({
+            if (!sequenceRunning || token != sequenceToken) return@postDelayed
+            gestureRetryScheduled = false
+            dispatchNext(token)
+        }, GESTURE_RETRY_DELAY_MS)
     }
 
     private fun endpointLabel(endpoint: TapEndpoint): String {
@@ -231,6 +285,8 @@ class TapAccessibilityService : AccessibilityService() {
         }
         sequenceRunning = false
         sequenceToken += 1
+        gestureAttempts = 0
+        gestureRetryScheduled = false
         sequencePoints = emptyList()
         sequenceIndex = 0
         val callback = completion
