@@ -462,8 +462,8 @@ class AutomationEngine:
             (r"Для следующего цикла нужно не менее (\d+) энергии\.", r"At least \1 energy is required for the next cycle."),
             (r"Привязано окно HTGame\.exe, PID (\d+), область (\d+)×(\d+)\.", r"Attached to HTGame.exe, PID \1, client area \2×\3."),
             (r"HTGame\.exe не найден", r"HTGame.exe not found"),
-            (r"Требуется клиентская область 16:9 \(допуск ±(\\d+(?:\\.\\d+)?)%\)\. Фактический размер: (\\d+)×(\\d+)\.", r"Requires a 16:9 game client area (±\\1% tolerance). Actual size: \\2×\\3."),
-            (r"Клиентская область (\\d+)×(\\d+) не соответствует 16:9 ±(\\d+(?:\\.\\d+)?)%\.", r"Game client area \\1×\\2 does not match 16:9 ±\\3%."),
+            (r"Требуется клиентская область 16:9 \(допуск ±(\d+(?:\.\d+)?)%\)\. Фактический размер: (\d+)×(\d+)\.", r"Requires a 16:9 game client area (±\1% tolerance). Actual size: \2×\3."),
+            (r"Клиентская область (\d+)×(\d+) не соответствует 16:9 ±(\d+(?:\.\d+)?)%\.", r"Game client area \1×\2 does not match 16:9 ±\3%."),
         )
         for pattern, replacement in patterns:
             if re.search(pattern, text):
@@ -1535,7 +1535,7 @@ class AutomationEngine:
         if not is_supported_aspect_ratio(client_w, client_h):
             raise RuntimeError(
                 f"Клиентская область {client_w}×{client_h} не соответствует "
-                f"16:9 ±{ASPECT_RATIO_TOLERANCE:.0%}%. "
+                f"16:9 ±{ASPECT_RATIO_TOLERANCE:.0%}."
             )
 
     def _point(self, name):
