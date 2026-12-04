@@ -13,7 +13,8 @@ import java.io.File
  */
 internal class TesseractCounterOcr(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
-    private var api: TessBaseAPI? = null
+    @Volatile private var api: TessBaseAPI? = null
+    @Volatile private var stopRequested = false
     private var closed = false
 
     data class ResultText(
@@ -25,9 +26,17 @@ internal class TesseractCounterOcr(context: Context) : AutoCloseable {
         check(!closed) { "Tesseract OCR is closed" }
         check(!bitmap.isRecycled) { "OCR bitmap is recycled" }
 
+        stopRequested = false
         val engine = api ?: initialize()
         engine.setImage(bitmap)
+
+        // getUTF8Text() alone is a blocking native call that TessBaseAPI.stop()
+        // cannot interrupt. Prime recognition through interruptible hOCR first;
+        // the subsequent UTF-8 read reuses the already recognized result.
+        engine.getHOCRText(0)
+        if (stopRequested) throw InterruptedException("Tesseract recognition cancelled")
         val text = engine.getUTF8Text().orEmpty().trim()
+        if (stopRequested) throw InterruptedException("Tesseract recognition cancelled")
         return ResultText(text, engine.meanConfidence())
     }
 
@@ -100,6 +109,16 @@ internal class TesseractCounterOcr(context: Context) : AutoCloseable {
         }
 
         return root
+    }
+
+    /**
+     * May be called from the capture thread while getHOCRText() is running.
+     * Tesseract4Android exposes this specifically as the cross-thread
+     * cancellation mechanism for an active recognition.
+     */
+    fun stop() {
+        stopRequested = true
+        runCatching { api?.stop() }
     }
 
     override fun close() {
