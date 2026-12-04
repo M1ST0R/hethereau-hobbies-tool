@@ -32,6 +32,7 @@ import com.m1stor.hhtmobile.capture.ScreenCaptureService
 import com.m1stor.hhtmobile.capture.CounterOcr
 import com.m1stor.hhtmobile.capture.ClickerIncomePolicy
 import com.m1stor.hhtmobile.capture.ClickerCyclePolicy
+import com.m1stor.hhtmobile.capture.ClickerVisitorRetryPolicy
 import com.m1stor.hhtmobile.taps.TapAccessibilityService
 import com.m1stor.hhtmobile.taps.TapEndpoint
 import com.m1stor.hhtmobile.taps.TapPoint
@@ -58,13 +59,13 @@ class OverlayService : Service() {
         const val CLICKER_INITIAL_READ_ATTEMPTS = 6
         const val CLICKER_HIT_READ_ATTEMPTS = 8
         const val CLICKER_MAX_SHOP_ATTEMPTS = 2
-        const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 2
+        const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = ClickerVisitorRetryPolicy.MAX_NO_PROGRESS_RETRIES
         const val CLICKER_MAX_OCR_TIMEOUTS = 2
         const val CLICKER_MAX_INVALID_OCR_RESULTS = 3
         const val CLICKER_MENU_POLL_INTERVAL_MS = 500L
         const val CLICKER_MENU_MAX_WAIT_MS = 20_000L
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
-        const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 2_500L
+        const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 4_000L
     }
 
     private lateinit var wm: WindowManager
@@ -1171,16 +1172,18 @@ class OverlayService : Service() {
             ) {
                 clickerNoProgressHammerRetries += 1
                 clickerReadAttempts = 0
+                val retryDelay = ClickerVisitorRetryPolicy.retryDelayMs(clickerNoProgressHammerRetries)
                 publishTapState(
                     true,
                     t(
-                        "No progress confirmed · retrying Hammer ${clickerNoProgressHammerRetries}/${CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES}",
-                        "Прирост не подтверждён · повтор Hammer ${clickerNoProgressHammerRetries}/${CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES}"
+                        "No income change · waiting for the next visitor window, then retrying Hammer ${clickerNoProgressHammerRetries}/${CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES}",
+                        "Доход не изменился · жду следующего посетителя и повторяю Hammer ${clickerNoProgressHammerRetries}/${CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES}"
                     )
                 )
+                val generation = clickerGeneration
                 clickerHandler.postDelayed({
-                    if (clickerRunning) startClickerHammer()
-                }, CLICKER_SCAN_RETRY_DELAY_MS)
+                    if (clickerRunning && clickerGeneration == generation) startClickerHammer()
+                }, retryDelay)
                 return
             }
 
@@ -1228,9 +1231,11 @@ class OverlayService : Service() {
             finishClicker(false, t("Missing Hammer endpoint", "Не задана точка Hammer"))
             return
         }
-        // Match desktop cadence: short batches while far from the target,
-        // then one hit + OCR in the final 30% to avoid overshooting.
-        val batchSize = if (precisionMode) 1 else 8
+        // Match the desktop's 120 ms input cadence. A customer may temporarily
+        // leave the counter unchanged; after a full batch the OCR retries and
+        // ClickerVisitorRetryPolicy schedules another batch with a longer pause.
+        // Keep one-hit/one-scan precision mode in the final 30%.
+        val batchSize = if (precisionMode) 1 else 5
         publishTapState(
             true,
             if (precisionMode) {
