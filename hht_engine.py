@@ -12,9 +12,34 @@ import threading
 import time
 from datetime import datetime
 
-import pyautogui
 import pytesseract
 from PIL import Image, ImageOps, ImageGrab, ImageDraw
+
+
+class _PyAutoGUIUnavailableError(Exception):
+    """Fallback FailSafe exception type for headless environments."""
+
+
+pyautogui = None
+PyAutoGUIFailSafeException = _PyAutoGUIUnavailableError
+
+
+def _get_pyautogui():
+    """Load PyAutoGUI only when real desktop capture or input is requested."""
+    global pyautogui, PyAutoGUIFailSafeException
+    if pyautogui is None:
+        try:
+            import pyautogui as pyautogui_module
+        except Exception as exc:
+            raise RuntimeError(
+                "PyAutoGUI could not initialize desktop input/capture. "
+                "Check that an interactive desktop session is available."
+            ) from exc
+        pyautogui = pyautogui_module
+        pyautogui.FAILSAFE = True
+        pyautogui.PAUSE = 0.015
+        PyAutoGUIFailSafeException = pyautogui.FailSafeException
+    return pyautogui
 
 from hht_core import APP_TITLE, MAX_LOG_ENTRIES
 from hht_hotkeys import is_valid_hotkey
@@ -50,10 +75,6 @@ if sys.platform.startswith("linux"):
         X = xdisplay = None
 else:
     X = xdisplay = None
-
-
-pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0.015
 
 SUPPORTED_LANGUAGES = {"en": "English", "ru": "Русский"}
 TARGET_EXE = "HTGame.exe"
@@ -381,21 +402,22 @@ class AutomationEngine:
         """Route input through an injected test adapter or the real PyAutoGUI backend."""
         if self.input_fn is not None:
             return self.input_fn(action, x, y, hold_seconds)
+        desktop = _get_pyautogui()
         if action == "click":
-            return pyautogui.click(x, y)
+            return desktop.click(x, y)
         if action == "hold":
-            pyautogui.moveTo(x, y, duration=0.08)
+            desktop.moveTo(x, y, duration=0.08)
             self._sleep(0.08)
-            pyautogui.mouseDown(x=x, y=y, button="left")
+            desktop.mouseDown(x=x, y=y, button="left")
             try:
                 self._sleep(hold_seconds)
             finally:
-                pyautogui.mouseUp(x=x, y=y, button="left")
+                desktop.mouseUp(x=x, y=y, button="left")
             return None
         if action == "move":
-            return pyautogui.moveTo(x, y, duration=0.05)
+            return desktop.moveTo(x, y, duration=0.05)
         if action == "press":
-            return pyautogui.press(x)
+            return desktop.press(x)
         raise ValueError(f"Unknown input action: {action}")
 
     def _config_path(self) -> str:
@@ -1029,7 +1051,7 @@ class AutomationEngine:
             )
         else:
             # PyAutoGUI uses the X11 screenshot backend (scrot is installed by the package).
-            image = pyautogui.screenshot(region=(screen_left, screen_top, width, height))
+            image = _get_pyautogui().screenshot(region=(screen_left, screen_top, width, height))
         if image.size != (width, height):
             image = image.resize((width, height), Image.Resampling.LANCZOS)
         return image, hwnd, width, height
@@ -2284,7 +2306,7 @@ class AutomationEngine:
                 self.set_status("ОСТАНОВЛЕНО", "Автоматизация остановлена пользователем")
             else:
                 self.set_status("ЗАВЕРШЕНО", "Работа завершена")
-        except pyautogui.FailSafeException:
+        except PyAutoGUIFailSafeException:
             self.stop_event.set()
             self.set_status("АВАРИЙНАЯ ОСТАНОВКА", "Сработал аварийный механизм PyAutoGUI")
             self.log("Аварийная остановка: курсор перемещён в левый верхний угол.")

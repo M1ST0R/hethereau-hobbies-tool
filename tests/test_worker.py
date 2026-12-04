@@ -8,12 +8,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import pyautogui
 
 from hht_engine import (
     AutomationEngine,
     MAX_ENERGY_OCR_FAILURES,
     MINIMUM_ENERGY_PER_CYCLE,
+    PyAutoGUIFailSafeException,
 )
 
 
@@ -269,7 +269,7 @@ class AutomationEngineWorkerTests(unittest.TestCase):
 
     def test_pyautogui_failsafe_sets_emergency_status(self):
         def raise_failsafe(_event):
-            raise pyautogui.FailSafeException("test failsafe")
+            raise PyAutoGUIFailSafeException("test failsafe")
 
         engine, _, input_events = self._new_engine(on_input=raise_failsafe)
         engine._scan_game_state = lambda **kwargs: {
