@@ -56,7 +56,7 @@ class OverlayService : Service() {
         const val CLICKER_MAX_SHOP_ATTEMPTS = 2
         const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 5
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
-        const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 1_500L
+        const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 2_500L
     }
 
     private lateinit var wm: WindowManager
@@ -231,9 +231,12 @@ class OverlayService : Service() {
             LinearLayout.LayoutParams(0, dp(32), 1f)
         )
         header.addView(btn("⌄") { collapse() })
-        header.addView(btn("⏻") { exitApplication() }.apply {
-            contentDescription = t("Exit HHT", "Выйти из HHT")
-            background = shape(Color.rgb(150, 47, 63), dp(10))
+        header.addView(btn("✕") { exitApplication() }.apply {
+            contentDescription = t("Close and exit HHT", "Закрыть и выйти из HHT")
+            minWidth = dp(42)
+            minimumWidth = dp(42)
+            setTextSize(18f)
+            background = shape(Color.rgb(190, 48, 65), dp(10))
             setTextColor(Color.WHITE)
         })
         card.addView(header)
@@ -957,15 +960,9 @@ class OverlayService : Service() {
                     )
                 )
                 if (baseline.current >= baseline.maximum) {
-                    finishClicker(
-                        true,
-                        t(
-                            "Income target already reached: ${baseline.current}/${baseline.maximum}",
-                            "Цель по доходу уже достигнута: ${baseline.current}/${baseline.maximum}"
-                        )
-                    )
+                    completeChallengeAndClaimReward(baseline)
                 } else {
-                    startClickerHammer()
+                    startClickerHammer(precisionMode = baseline.current >= (baseline.maximum * 0.70f).toInt())
                 }
             }
 
@@ -1025,16 +1022,11 @@ class OverlayService : Service() {
                         "Доход увеличился: ${acceptedReading.current}/${acceptedReading.maximum}"
                     )
                 )
+                val precisionThreshold = (acceptedReading.maximum * 0.70f).toInt()
                 if (acceptedReading.current >= acceptedReading.maximum) {
-                    finishClicker(
-                        true,
-                        t(
-                            "Income target reached: ${acceptedReading.current}/${acceptedReading.maximum}. Exit and Claim are still manual.",
-                            "Цель по доходу достигнута: ${acceptedReading.current}/${acceptedReading.maximum}. Выход и получение награды пока вручную."
-                        )
-                    )
+                    completeChallengeAndClaimReward(acceptedReading)
                 } else {
-                    startClickerHammer()
+                    startClickerHammer(precisionMode = acceptedReading.current >= precisionThreshold)
                 }
             }
 
@@ -1104,23 +1096,71 @@ class OverlayService : Service() {
         }, CLICKER_SCAN_RETRY_DELAY_MS)
     }
 
-    private fun startClickerHammer() {
+    private fun startClickerHammer(precisionMode: Boolean = false) {
         if (!clickerRunning) return
         clickerLowConfidenceCandidate = null
         clickerState = ClickerState.HAMMERING
         hideAssistantOverlaysForTap()
+        val point = TapPointStore.load(this)[TapEndpoint.HAMMER]
+        if (point == null) {
+            finishClicker(false, t("Missing Hammer endpoint", "Не задана точка Hammer"))
+            return
+        }
+        // Match desktop cadence: short batches while far from the target,
+        // then one hit + OCR in the final 30% to avoid overshooting.
+        val batchSize = if (precisionMode) 1 else 4
         publishTapState(
             true,
-            t("Hammer · one hit, then check income", "Hammer · один удар, затем проверка дохода")
+            if (precisionMode) {
+                t("Precision mode · one Hammer hit, then OCR", "Точный режим · один удар Hammer, затем OCR")
+            } else {
+                t("Hammer batch · $batchSize hits, then OCR", "Серия Hammer · $batchSize удара, затем OCR")
+            }
         )
-        dispatchClickerEndpoint(TapEndpoint.HAMMER) {
-            if (!clickerRunning) return@dispatchClickerEndpoint
+        val started = TapAccessibilityService.runPoints(
+            List(batchSize) { point },
+            clickerScreenWidth,
+            clickerScreenHeight
+        ) { success, message ->
+            if (!clickerRunning) return@runPoints
+            if (!success) {
+                finishClicker(false, t("Hammer batch failed: $message", "Серия Hammer не выполнена: $message"))
+                return@runPoints
+            }
             clickerState = ClickerState.VERIFYING_HIT
             clickerReadAttempts = 0
-            restorePanelAfterTap(
-                t("Checking income increase…", "Проверяю увеличение дохода…")
-            )
+            restorePanelAfterTap(t("Checking income after $batchSize hits…", "Проверяю доход после $batchSize ударов…"))
             requestClickerIncomeScan()
+        }
+        if (!started) {
+            finishClicker(false, t("Android could not start Hammer", "Android не смог запустить Hammer"))
+        }
+    }
+
+    private fun completeChallengeAndClaimReward(value: CounterOcr.CounterValue) {
+        if (!clickerRunning) return
+        clickerState = ClickerState.IDLE
+        publishTapState(
+            true,
+            t(
+                "Target reached: ${value.current}/${value.maximum} · exiting challenge",
+                "Цель достигнута: ${value.current}/${value.maximum} · выхожу из испытания"
+            )
+        )
+        hideAssistantOverlaysForTap()
+        dispatchClickerEndpoint(TapEndpoint.EXIT) {
+            if (!clickerRunning) return@dispatchClickerEndpoint
+            publishTapState(true, t("Challenge exited · claiming reward", "Испытание закрыто · забираю награду"))
+            dispatchClickerEndpoint(TapEndpoint.CLAIM) {
+                if (!clickerRunning) return@dispatchClickerEndpoint
+                finishClicker(
+                    true,
+                    t(
+                        "Challenge completed and reward claimed · ${value.current}/${value.maximum}",
+                        "Испытание завершено, награда получена · ${value.current}/${value.maximum}"
+                    )
+                )
+            }
         }
     }
 
