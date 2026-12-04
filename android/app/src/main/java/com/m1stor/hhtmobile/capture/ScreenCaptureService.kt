@@ -37,6 +37,7 @@ class ScreenCaptureService : Service() {
         private const val BACKGROUND_SCAN_INTERVAL_MS = 7_000L
         private const val ENERGY_PROBE_INTERVAL_MS = 1_400L
         private const val ENERGY_MENU_MISSES_TO_EXIT = 3
+        private const val CONFIDENCE_RETRY_THRESHOLD = 25
     }
 
     private var projection: MediaProjection? = null
@@ -652,8 +653,13 @@ class ScreenCaptureService : Service() {
             val result = runCatching {
                 val recognizer = tesseractCounter()
                 val first = recognizer.recognize(incomeBitmap)
-                val second = if (allowRetry) {
-                    // Repeat recognition with a larger contrast-enhanced crop.
+                val firstValue = CounterOcr.parseIncome(first.text)
+                val second = if (allowRetry &&
+                    (firstValue == null || first.confidence < CONFIDENCE_RETRY_THRESHOLD)
+                ) {
+                    // Follow the desktop rule: expensive preprocessing is a
+                    // fallback for uncertain OCR, not a mandatory second pass
+                    // when the first pass already reads the complete ratio well.
                     val retry = createContrastRetry(incomeBitmap)
                     try {
                         recognizer.recognize(retry)
@@ -663,8 +669,6 @@ class ScreenCaptureService : Service() {
                 } else {
                     first
                 }
-
-                val firstValue = CounterOcr.parseIncome(first.text)
                 val secondValue = CounterOcr.parseIncome(second.text)
                 val selected = when {
                     firstValue != null && secondValue != null &&
