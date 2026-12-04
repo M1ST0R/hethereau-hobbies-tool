@@ -27,6 +27,7 @@ def main() -> int:
     if not ensure_windows_admin():
         return 0
 
+    # Qt 6 configures Per-Monitor DPI Awareness V2; do not override it manually.
     app = QGuiApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
     app.setOrganizationName("M1ST0R")
