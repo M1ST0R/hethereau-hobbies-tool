@@ -8,3 +8,4 @@ dist/
 *.spec
 *.deb
 *.tar.gz
+android/app/src/main/assets/tessdata/eng.traineddata
