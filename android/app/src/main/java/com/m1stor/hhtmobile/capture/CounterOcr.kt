@@ -51,6 +51,21 @@ object CounterOcr {
         return CounterValue(current, maximum)
     }
 
+    /**
+     * A sudden large drop with the same target is often a truncated OCR
+     * numerator (for example 2,270 being read as 270), not real game progress.
+     * The caller can then retry using separate yellow/white digit masks.
+     */
+    fun isSuspiciousRegression(
+        previous: CounterValue?,
+        current: CounterValue?
+    ): Boolean {
+        if (previous == null || current == null) return false
+        if (previous.maximum != current.maximum) return false
+        val tolerance = maxOf(10, (previous.maximum * 0.02f).toInt())
+        return current.current + tolerance < previous.current
+    }
+
     fun formatIncome(text: String, english: Boolean = false): String {
         val value = parseIncome(text)
         if (value == null) {
