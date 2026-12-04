@@ -10,8 +10,8 @@ android {
         applicationId = "com.m1stor.hhtmobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.1.10-prototype"
+        versionCode = 12
+        versionName = "0.1.11-prototype"
     }
 
     compileOptions {
