@@ -20,6 +20,7 @@ from hht_hotkeys import (
 )
 try:
     from pynput import keyboard
+# Global hotkeys are optional when pynput cannot attach to this desktop session.
 except Exception:
     keyboard = None
 
@@ -292,6 +293,7 @@ class HHTBackend(QObject):
                 previous_listener.stop()
                 previous_listener.join(timeout=0.25)
             except Exception:
+                # Listener shutdown is best-effort; the OS hook may already be stopped.
                 pass
             self.core.hotkey_listener = None
 
@@ -367,4 +369,5 @@ class HHTBackend(QObject):
             try:
                 listener.stop()
             except Exception:
+                # Listener shutdown is best-effort during application teardown.
                 pass
