@@ -10,7 +10,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication, QIcon, QFont, QFontDatabase
 from PySide6.QtQml import QQmlApplicationEngine
 
-from hethereau_hobbies_tool import APP_TITLE, ensure_windows_admin, resource_path
+from hht_core import APP_TITLE, ensure_windows_admin, resource_path
 from hht_qt_backend import HHTBackend
 
 

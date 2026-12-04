@@ -13,14 +13,8 @@ from datetime import datetime
 from PySide6.QtCore import QObject, Property, Signal, Slot, Qt
 from PySide6.QtGui import QGuiApplication
 
-from hethereau_hobbies_tool import (
-    APP_CHANNEL,
-    APP_TITLE,
-    APP_VERSION,
-    MAX_LOG_ENTRIES,
-    OwnerSelectionApp,
-    configure_tesseract,
-)
+from hht_core import APP_CHANNEL, APP_TITLE, APP_VERSION, MAX_LOG_ENTRIES, configure_tesseract
+from hht_engine import AutomationEngine
 from hht_hotkeys import (
     base_from_pynput_key, build_hotkey, display_hotkey,
     is_valid_hotkey, modifier_from_pynput_key, hotkey_from_qt,
@@ -46,78 +40,22 @@ class HHTBackend(QObject):
 
     def __init__(self) -> None:
         super().__init__()
-        self.core = OwnerSelectionApp.__new__(OwnerSelectionApp)
-        core = self.core
-
-        # State normally initialized by OwnerSelectionApp.__init__, excluding
-        # all Tk/CustomTkinter widgets and the old UI event loop.
-        core.language = core._load_language()
-        core.theme_mode = core._load_theme()
-        preferences = core._read_preferences()
-        core.toggle_hotkey = str(preferences.get("toggle_hotkey", "INS")).upper()
-        core.stop_hotkey = str(preferences.get("stop_hotkey", "DEL")).upper()
-        migrate_defaults = (
-            core.toggle_hotkey == "F6" and core.stop_hotkey == "F7"
-        )
-        if migrate_defaults:
-            # F6/F7 were the application's old factory defaults. Replace only
-            # that untouched pair; preserve any shortcuts chosen by the user.
-            core.toggle_hotkey, core.stop_hotkey = "INS", "DEL"
-        if not is_valid_hotkey(core.toggle_hotkey):
-            core.toggle_hotkey = "INS"
-            migrate_defaults = True
-        if not is_valid_hotkey(core.stop_hotkey) or core.stop_hotkey == core.toggle_hotkey:
-            core.stop_hotkey = "DEL" if core.toggle_hotkey != "DEL" else "INS"
-            migrate_defaults = True
-        if migrate_defaults:
-            core._save_preferences()
-        core.ui_metrics = {"cycles": "0", "energy": "—", "income": "—"}
-        core.current_status = "ГОТОВ К РАБОТЕ"
-        core.current_stage = "Ожидание запуска"
-        core.log_history = []
-        core.closed = False
-        core.game_hwnd = None
-        core.game_pid = None
-        core.cycle_count = 0
-        core.last_ocr_meta = ""
-        core.last_ocr_debug_path = ""
-        core.last_ocr_debug_paths = {}
-        core.current_page = "owner"
-        core.game_screen_context = "outside_event"
-        core.stop_event = threading.Event()
-        core.pause_event = threading.Event()
-        core._state_scan_lock = threading.RLock()
-        core._known_energy_max = None
-        core.worker_thread = None
-        core.active_income_ocr_thread = None
-        core.hotkey_listener = None
-        core.hotkey_lock = threading.Lock()
-        core.last_hotkey_time = {}
-        core.pressed_hotkey_modifiers = set()
-        core.ignore_hotkey_until = 0.0
-        core.rescan_requested = threading.Event()
-        core.pause_scan_requested = threading.Event()
-        core.last_pause_scan = None
-        core.last_resume_scan = None
-        core._stop_scan_lock = threading.Lock()
-        core._stop_scan_pending = False
-        core.worker_error = None
-        core.last_scan_error = ""
-
-        # Replace the old view callbacks with a Qt signal bridge.
-        core.log = self.log
-        core.set_status = self.set_status
-        core.set_stage = self.set_stage
-        core.set_metric = self.set_metric
-        core.set_window_status = self.set_window_status
-
         self._lock = threading.RLock()
         self._log_lines: list[str] = []
+        configure_tesseract()
+        self.core = AutomationEngine(
+            on_log=self._receive_engine_log,
+            on_status=self._receive_engine_status,
+            on_metric=self._receive_engine_metric,
+            on_window_status=self._receive_engine_window_status,
+        )
+        core = self.core
+
         self._status = core.tr(core.current_status)
         self._stage = core.tr(core.current_stage)
-        self._cycles = "0"
-        self._energy = "—"
-        self._income = "—"
+        self._cycles = core.ui_metrics["cycles"]
+        self._energy = core.ui_metrics["energy"]
+        self._income = core.ui_metrics["income"]
         self._window_status = core.tr("Поиск HTGame.exe…")
         self._game_connected = False
         self._language = core.language
@@ -125,7 +63,6 @@ class HHTBackend(QObject):
         self._toggle_hotkey = core.toggle_hotkey
         self._stop_hotkey = core.stop_hotkey
 
-        configure_tesseract()
         core.refresh_game_window(silent=True)
         self.hotkeyRequested.connect(self._handle_hotkey)
         self._start_hotkeys()
@@ -205,40 +142,26 @@ class HHTBackend(QObject):
             return len(self._log_lines)
 
     def log(self, message: str) -> None:
-        stamp = datetime.now().strftime("%H:%M:%S")
-        try:
-            visible = self.core.tr(message)
-        except Exception:
-            visible = message
-        line = f"{stamp}  ·  {visible}"
+        self.core.log(message)
 
+    def _receive_engine_log(self, stamp: str, message: str) -> None:
+        visible = self.core.tr(message)
+        line = f"{stamp}  ·  {visible}"
         with self._lock:
-            self.core.log_history.append((stamp, message))
-            self.core.log_history = self.core.log_history[-MAX_LOG_ENTRIES:]
             self._log_lines.append(line)
             if len(self._log_lines) > MAX_LOG_ENTRIES:
                 self._log_lines.pop(0)
-
         self.logAdded.emit(line)
         self.logsChanged.emit()
 
-    def set_status(self, status: str, stage: str | None = None) -> None:
-        self.core.current_status = status
-        if stage is not None:
-            self.core.current_stage = stage
+    def _receive_engine_status(self, status: str, stage: str | None = None) -> None:
         self._status = self.core.tr(status)
         if stage is not None:
             self._stage = self.core.tr(stage)
         self.statusChanged.emit()
         self.runStateChanged.emit()
 
-    def set_stage(self, stage: str) -> None:
-        self.core.current_stage = stage
-        self._stage = self.core.tr(stage)
-        self.statusChanged.emit()
-
-    def set_metric(self, metric: str, value: str) -> None:
-        self.core.ui_metrics[metric] = value
+    def _receive_engine_metric(self, metric: str, value: str) -> None:
         if metric == "cycles":
             self._cycles = value
         elif metric == "energy":
@@ -247,7 +170,7 @@ class HHTBackend(QObject):
             self._income = value
         self.metricsChanged.emit()
 
-    def set_window_status(self, text: str, found: bool) -> None:
+    def _receive_engine_window_status(self, text: str, found: bool) -> None:
         self._window_status = self.core.tr(text)
         self._game_connected = bool(found)
         self.windowChanged.emit()
