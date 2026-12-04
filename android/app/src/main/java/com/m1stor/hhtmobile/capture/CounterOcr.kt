@@ -38,9 +38,16 @@ object CounterOcr {
         val match = incomePattern.find(text) ?: return null
         val current = match.groupValues[1].filter(Char::isDigit).toIntOrNull()
         val maximum = match.groupValues[2].filter(Char::isDigit).toIntOrNull()
-        if (current == null || maximum == null ||
-            maximum !in 1..10_000_000 || current !in 0..maximum
-        ) return null
+        if (current == null || maximum == null || maximum !in 1..10_000_000) {
+            return null
+        }
+
+        // Income may legitimately overshoot the static target between game
+        // updates/hammer animations. The desktop OCR accepts plausible
+        // overshoots; rejecting current > maximum here made the mobile clicker
+        // lose the completion signal at values such as 2,101/2,100.
+        val upperPlausible = maxOf(maximum.toLong() * 3L, maximum.toLong() + 1_000L)
+        if (current.toLong() !in 0L..upperPlausible) return null
         return CounterValue(current, maximum)
     }
 
