@@ -232,14 +232,18 @@ class TapAccessibilityService : AccessibilityService() {
 
         val nextAttempt = gestureAttempts + 1
         gestureRetryScheduled = true
+        val english = getSharedPreferences("hht_mobile", MODE_PRIVATE)
+            .getString("lang", "en") != "ru"
+        val retryMessage = if (english) {
+            "Retrying ${endpointLabel(endpoint)} · attempt $nextAttempt/$MAX_GESTURE_ATTEMPTS"
+        } else {
+            "Повторяю нажатие «${endpointLabel(endpoint)}» · попытка $nextAttempt/$MAX_GESTURE_ATTEMPTS"
+        }
         sendBroadcast(
             Intent(AppActions.ACTION_TAP_SEQUENCE_STATE)
                 .setPackage(packageName)
                 .putExtra(AppActions.EXTRA_TAP_RUNNING, true)
-                .putExtra(
-                    AppActions.EXTRA_TAP_STATUS,
-                    "Retrying ${endpointLabel(endpoint)} · attempt $nextAttempt/$MAX_GESTURE_ATTEMPTS"
-                )
+                .putExtra(AppActions.EXTRA_TAP_STATUS, retryMessage)
         )
         handler.postDelayed({
             if (!sequenceRunning || token != sequenceToken) return@postDelayed
