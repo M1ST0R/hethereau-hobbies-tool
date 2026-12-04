@@ -31,6 +31,7 @@ import com.m1stor.hhtmobile.AppActions
 import com.m1stor.hhtmobile.capture.ScreenCaptureService
 import com.m1stor.hhtmobile.capture.CounterOcr
 import com.m1stor.hhtmobile.capture.ClickerIncomePolicy
+import com.m1stor.hhtmobile.capture.ClickerCyclePolicy
 import com.m1stor.hhtmobile.taps.TapAccessibilityService
 import com.m1stor.hhtmobile.taps.TapEndpoint
 import com.m1stor.hhtmobile.taps.TapPoint
@@ -61,7 +62,6 @@ class OverlayService : Service() {
         const val CLICKER_MAX_OCR_TIMEOUTS = 2
         const val CLICKER_MENU_POLL_INTERVAL_MS = 500L
         const val CLICKER_MENU_MAX_WAIT_MS = 20_000L
-        const val CLICKER_MINIMUM_ENERGY_PER_CYCLE = 32
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
         const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 2_500L
     }
@@ -825,10 +825,10 @@ class OverlayService : Service() {
         val maximum = prefs.getInt("energy_max", -1)
 
         if (menuConfirmed && current in 0..maximum && maximum > 0) {
-            if (current < CLICKER_MINIMUM_ENERGY_PER_CYCLE) {
+            if (!ClickerCyclePolicy.hasEnoughEnergy(current, maximum)) {
                 val summary = t(
-                    "Completed ${clickerCyclesCompleted} cycle(s). Energy is ${current}/${maximum}; at least ${CLICKER_MINIMUM_ENERGY_PER_CYCLE} is needed for another run.",
-                    "Завершено циклов: ${clickerCyclesCompleted}. Энергия ${current}/${maximum}; для следующего нужно минимум ${CLICKER_MINIMUM_ENERGY_PER_CYCLE}."
+                    "Completed ${clickerCyclesCompleted} cycle(s). Energy is ${current}/${maximum}; at least ${ClickerCyclePolicy.MINIMUM_ENERGY_PER_CYCLE} is needed for another run.",
+                    "Завершено циклов: ${clickerCyclesCompleted}. Энергия ${current}/${maximum}; для следующего нужно минимум ${ClickerCyclePolicy.MINIMUM_ENERGY_PER_CYCLE}."
                 )
                 finishClicker(true, summary)
                 return
