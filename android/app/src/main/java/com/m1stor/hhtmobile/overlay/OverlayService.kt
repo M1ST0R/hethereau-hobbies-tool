@@ -60,6 +60,7 @@ class OverlayService : Service() {
         const val CLICKER_MAX_SHOP_ATTEMPTS = 2
         const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 2
         const val CLICKER_MAX_OCR_TIMEOUTS = 2
+        const val CLICKER_MAX_INVALID_OCR_RESULTS = 3
         const val CLICKER_MENU_POLL_INTERVAL_MS = 500L
         const val CLICKER_MENU_MAX_WAIT_MS = 20_000L
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
@@ -93,6 +94,7 @@ class OverlayService : Service() {
     private var clickerShopAttempts = 0
     private var clickerNoProgressHammerRetries = 0
     private var clickerConsecutiveOcrTimeouts = 0
+    private var clickerConsecutiveInvalidOcrResults = 0
     private var clickerCyclesCompleted = 0
     private var clickerBaselineCandidate: CounterOcr.CounterValue? = null
     private var clickerLowConfidenceCandidate: CounterOcr.CounterValue? = null
@@ -803,6 +805,7 @@ class OverlayService : Service() {
         clickerShopAttempts = 0
         clickerNoProgressHammerRetries = 0
         clickerConsecutiveOcrTimeouts = 0
+        clickerConsecutiveInvalidOcrResults = 0
         clickerCyclesCompleted = 0
         clickerBaselineCandidate = null
         clickerLowConfidenceCandidate = null
@@ -1019,6 +1022,21 @@ class OverlayService : Service() {
             CounterOcr.CounterValue(current, maximum)
         } else {
             null
+        }
+        if (reading == null) {
+            clickerConsecutiveInvalidOcrResults += 1
+            if (clickerConsecutiveInvalidOcrResults >= CLICKER_MAX_INVALID_OCR_RESULTS) {
+                finishClicker(
+                    false,
+                    t(
+                        "Three consecutive OCR scans returned no valid income value. Automation stopped safely.",
+                        "Три сканирования подряд не вернули корректный доход. Автоматизация безопасно остановлена."
+                    )
+                )
+                return
+            }
+        } else {
+            clickerConsecutiveInvalidOcrResults = 0
         }
 
         when (clickerState) {
@@ -1293,6 +1311,8 @@ class OverlayService : Service() {
         clickerBaselineCandidate = null
         clickerLowConfidenceCandidate = null
         clickerNoProgressHammerRetries = 0
+        clickerConsecutiveOcrTimeouts = 0
+        clickerConsecutiveInvalidOcrResults = 0
         prefs.edit().putBoolean("clicker_last_result_success", success).apply()
         TapAccessibilityService.stopPoints()
         publishTapState(false, message)
