@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Publish all desktop packages as a GitHub Release, e.g. 0.4.0 or 0.4.0-beta.1. Leave empty for a DEV build."
+        description: "Publish desktop packages and the stable Android APK as a GitHub Release, e.g. 1.0.0. Leave empty for a DEV build."
         required: false
         type: string
 
@@ -321,6 +321,25 @@ jobs:
             :app:testDevDebugUnitTest \
             :app:assembleDevDebug \
             :app:assembleStableRelease
+
+      - name: Verify Android development APK update signature
+        if: ${{ secrets.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
+        working-directory: android
+        env:
+          HHT_DEBUG_KEYSTORE_PATH: ${{ runner.temp }}/hht-debug-update.keystore
+          HHT_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.HHT_DEBUG_KEYSTORE_PASSWORD }}
+          HHT_DEBUG_KEY_ALIAS: ${{ secrets.HHT_DEBUG_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/dev/debug/app-dev-debug.apk
+          keytool -exportcert -alias "$HHT_DEBUG_KEY_ALIAS" -keystore "$HHT_DEBUG_KEYSTORE_PATH" -storepass "$HHT_DEBUG_KEYSTORE_PASSWORD" > "$RUNNER_TEMP/expected-dev-cert.der"
+          EXPECTED=$(sha256sum "$RUNNER_TEMP/expected-dev-cert.der" | awk '{print tolower($1)}')
+          ACTUAL=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{gsub(":", "", $2); print tolower($2)}')
+          if [[ -z "$ACTUAL" || "$EXPECTED" != "$ACTUAL" ]]; then
+            echo "Development APK is not signed with the configured persistent update certificate." >&2
+            exit 1
+          fi
+          echo "Verified development APK certificate: $ACTUAL"
 
       - name: Verify stable release APK signature
         if: ${{ steps.android_version.outputs.channel == 'release' }}
