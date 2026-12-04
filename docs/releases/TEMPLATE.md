@@ -8,7 +8,7 @@ Hethereau Hobbies Tool (HHT) automates repetitive activities in Neverness to Eve
 - **Owner's Selection automation** — opens the event shop, operates the service/hammer action, tracks challenge income, claims the reward, checks available energy, and repeats the cycle while possible.
 - **Adaptive target detection** — reads the current level's income target directly from the game instead of relying on a fixed level table.
 - **Screen-aware OCR** — scans energy on the event start menu and income during the challenge; independent screenshot checks reject unstable readings.
-- **Visitor and input recovery** — retries service actions when visitor availability is intermittent, while confirming income before proceeding.
+- **Continuous input cadence** — keeps service actions on a measured cadence while OCR monitors income; an unchanged counter does not by itself mark the challenge as complete.
 - **Configurable controls and diagnostics** — assign custom global hotkeys and inspect saved OCR and click-target captures when troubleshooting.
 
 ### Downloads
