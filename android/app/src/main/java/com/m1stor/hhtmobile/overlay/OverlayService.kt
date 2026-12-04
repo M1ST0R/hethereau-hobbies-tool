@@ -133,18 +133,10 @@ class OverlayService : Service() {
                     val confirmed = intent.getBooleanExtra(
                         AppActions.EXTRA_ENERGY_CONFIRMED, false
                     )
-                    val savedCurrent = prefs.getInt("energy_current", -1)
-                    val savedMaximum = prefs.getInt("energy_max", -1)
                     val displayValue = if (BuildConfig.IS_DEV_BUILD) {
                         rawValue
-                    } else if (prefs.getBoolean("energy_confirmed", false) &&
-                        savedCurrent >= 0 && savedMaximum > 0
-                    ) {
-                        t("Energy: $savedCurrent/$savedMaximum", "Энергия: $savedCurrent/$savedMaximum")
-                    } else if (inEventMenu) {
-                        t("Checking event-menu energy…", "Проверяю энергию в меню события…")
                     } else {
-                        t("Energy not found", "Энергия не найдена")
+                        stableEnergyDisplay(inEventMenu)
                     }
                     prefs.edit()
                         .putString("last_energy_status", displayValue)
@@ -308,8 +300,12 @@ class OverlayService : Service() {
         )
         energyMetrics = label(
             card,
-            prefs.getString("last_energy_status", null)
-                ?: t("Waiting for event-menu energy…", "Ожидаю энергию в меню события…"),
+            if (BuildConfig.IS_DEV_BUILD) {
+                prefs.getString("last_energy_status", null)
+                    ?: t("Waiting for event-menu energy…", "Ожидаю энергию в меню события…")
+            } else {
+                stableEnergyDisplay(prefs.getBoolean("energy_in_event_menu", false))
+            },
             12,
             "#F3F7FA",
             top = 4,
@@ -372,6 +368,19 @@ class OverlayService : Service() {
         params = layout
         panelDragHandle.setOnTouchListener(dragPanelWindow(card))
         clampWindowPosition(card)
+    }
+
+    private fun stableEnergyDisplay(inEventMenu: Boolean): String {
+        val current = prefs.getInt("energy_current", -1)
+        val maximum = prefs.getInt("energy_max", -1)
+        return when {
+            prefs.getBoolean("energy_confirmed", false) && current >= 0 && maximum > 0 ->
+                t("Energy: $current/$maximum", "Энергия: $current/$maximum")
+            inEventMenu ->
+                t("Checking event-menu energy…", "Проверяю энергию в меню события…")
+            else ->
+                t("Energy not found", "Энергия не найдена")
+        }
     }
 
     private fun initialTapStatus(points: Map<TapEndpoint, TapPoint>): String {
