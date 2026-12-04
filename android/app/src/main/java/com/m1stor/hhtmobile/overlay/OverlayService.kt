@@ -927,6 +927,13 @@ class OverlayService : Service() {
             }
 
             ClickerState.VERIFYING_HIT -> {
+                if (reading == null) {
+                    scheduleClickerScanRetry(
+                        t("Income OCR did not return a valid ratio", "OCR не вернул корректное значение дохода")
+                    )
+                    return
+                }
+
                 val previous = clickerLastConfirmed
                 if (!ClickerIncomePolicy.isProgress(
                         previous = previous,
@@ -936,7 +943,6 @@ class OverlayService : Service() {
                     )
                 ) {
                     val reason = when {
-                        reading == null -> t("Income OCR did not return a valid ratio", "OCR не вернул корректное значение дохода")
                         confidence < CLICKER_MIN_OCR_CONFIDENCE -> t("Income OCR confidence is too low", "Слишком низкая уверенность OCR")
                         previous == null -> t("No previous income value", "Нет предыдущего значения дохода")
                         reading.maximum != previous.maximum -> t("Income maximum changed during the hit", "Максимум дохода изменился после удара")
