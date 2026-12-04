@@ -144,7 +144,8 @@ class HHTBackend(QObject):
         self.core.log(message)
 
     def _receive_engine_log(self, stamp: str, message: str) -> None:
-        visible = self.core.tr(message)
+        core = getattr(self, "core", None)
+        visible = core.tr(message) if core is not None else message
         line = f"{stamp}  ·  {visible}"
         with self._lock:
             self._log_lines.append(line)

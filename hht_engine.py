@@ -303,6 +303,13 @@ class AutomationEngine:
         self._perf_counter = clock or time.perf_counter
         self._sleep = sleep or time.sleep
 
+        # Logging state must exist before preferences migration can emit a warning.
+        self.ui_metrics = {"cycles": "0", "energy": "—", "income": "—"}
+        self.current_status = "ГОТОВ К РАБОТЕ"
+        self.current_stage = "Ожидание запуска"
+        self.log_history: list[tuple[str, str]] = []
+        self.closed = False
+
         self.language = self._load_language()
         self.theme_mode = self._load_theme()
         preferences = self._read_preferences()
@@ -319,12 +326,6 @@ class AutomationEngine:
             migrate_defaults = True
         if migrate_defaults:
             self._save_preferences()
-
-        self.ui_metrics = {"cycles": "0", "energy": "—", "income": "—"}
-        self.current_status = "ГОТОВ К РАБОТЕ"
-        self.current_stage = "Ожидание запуска"
-        self.log_history: list[tuple[str, str]] = []
-        self.closed = False
         self.game_hwnd = None
         self.game_pid = None
         self.cycle_count = 0
