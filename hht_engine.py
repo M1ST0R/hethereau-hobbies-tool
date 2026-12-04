@@ -15,7 +15,7 @@ import pyautogui
 import pytesseract
 from PIL import Image, ImageOps, ImageGrab, ImageDraw
 
-from hht_core import APP_TITLE, APP_VERSION, APP_CHANNEL, MAX_LOG_ENTRIES
+from hht_core import APP_TITLE, MAX_LOG_ENTRIES
 from hht_hotkeys import is_valid_hotkey
 from hht_ocr import (
     confirm_income_pair,
@@ -53,7 +53,6 @@ pyautogui.FAILSAFE = True
 pyautogui.PAUSE = 0.015
 
 SUPPORTED_LANGUAGES = {"en": "English", "ru": "Русский"}
-MAX_LOG_ENTRIES = 5000
 TARGET_EXE = "HTGame.exe"
 REFERENCE_WIDTH = 1600
 REFERENCE_HEIGHT = 900

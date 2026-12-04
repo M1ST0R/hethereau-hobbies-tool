@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "hethereau_hobbies_tool.py"
+SOURCE = Path(__file__).resolve().parents[1] / "hht_engine.py"
 TRANSLATION_NAMES = {"EN_TRANSLATIONS", "LANGUAGE_TRANSLATIONS"}
 
 

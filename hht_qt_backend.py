@@ -1,7 +1,7 @@
-"""Qt/QML bridge for the existing HHT automation engine.
+"""Qt/QML bridge for the GUI-independent HHT automation engine.
 
-The legacy automation implementation is reused without constructing its Tk UI.
-The QML layer communicates with it only through Qt properties, signals and slots.
+The QML layer communicates with AutomationEngine through Qt signals, callbacks
+and slots; no legacy desktop widget toolkit is involved.
 """
 
 from __future__ import annotations
