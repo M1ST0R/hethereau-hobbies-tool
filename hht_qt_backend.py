@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import threading
 import time
-from datetime import datetime
 
 from PySide6.QtCore import QObject, Property, Signal, Slot, Qt
 from PySide6.QtGui import QGuiApplication
 
-from hht_core import APP_CHANNEL, APP_TITLE, APP_VERSION, MAX_LOG_ENTRIES, configure_tesseract
+from hht_core import APP_CHANNEL, APP_VERSION, MAX_LOG_ENTRIES, configure_tesseract
 from hht_engine import AutomationEngine
 from hht_hotkeys import (
     base_from_pynput_key, build_hotkey, display_hotkey,
