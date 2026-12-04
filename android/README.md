@@ -29,7 +29,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
 - A versioned built-in endpoint profile packaged in APK assets, with optional user overrides stored in app-private SharedPreferences.
 - Idle OCR throttled to one scan every 7 seconds, with explicit forced income reads for clicker verification.
-- Clicker: starts with Shop, retries once if the income HUD is absent, batches four Hammer taps with a 120 ms inter-tap delay while below 70% progress, and switches to one-hit OCR verification near the target. OCR retries remain bounded; reaching the target triggers Exit → Claim endpoint taps.
+- Clicker: starts with Shop, retries once if the income HUD is absent, batches eight Hammer taps with a 60 ms inter-tap delay while below 70% progress, and switches to one-hit OCR verification near the target. OCR retries remain bounded; reaching the target triggers Exit → Claim endpoint taps.
 - A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
 
 ## Important: choose app/window capture, not full-display capture
