@@ -46,8 +46,24 @@ class CounterOcrEnergyTest {
     }
 
     @Test
-    fun rejectsIncomeRatioWhenCurrentExceedsMaximum() {
-        assertNull(CounterOcr.parseIncome("2 101 / 2 100"))
+    fun acceptsIncomeSlightlyAboveTarget() {
+        assertEquals(
+            CounterOcr.CounterValue(2_101, 2_100),
+            CounterOcr.parseIncome("2 101 / 2 100")
+        )
+    }
+
+    @Test
+    fun acceptsIncomeOvershootAboveTwoThousand() {
+        assertEquals(
+            CounterOcr.CounterValue(2_303, 1_900),
+            CounterOcr.parseIncome("2303/1900")
+        )
+    }
+
+    @Test
+    fun rejectsImplausiblyLargeIncomeOvershoot() {
+        assertNull(CounterOcr.parseIncome("9000/2100"))
     }
 
     @Test
