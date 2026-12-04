@@ -1238,17 +1238,13 @@ class OverlayService : Service() {
         // A customer may temporarily leave the counter unchanged; after a full
         // batch the OCR retries and the visitor policy schedules another batch.
         // Keep one-hit/one-scan precision mode in the final 30%.
-        val batchSize = when {
-            retrySeries -> ClickerVisitorRetryPolicy.RETRY_HAMMER_BATCH_SIZE
-            precisionMode -> 1
-            else -> 5
-        }
+        val batchSize = if (precisionMode) 1 else 5
         publishTapState(
             true,
             when {
                 retrySeries -> t(
-                    "Hammer retry series · $batchSize taps, then OCR",
-                    "Повторная серия Hammer · $batchSize нажатия, затем OCR"
+                    "Repeating Hammer series · $batchSize hits, then OCR",
+                    "Повтор серии Hammer · $batchSize удар(а), затем OCR"
                 )
                 precisionMode -> t("Precision mode · one Hammer hit, then OCR", "Точный режим · один удар Hammer, затем OCR")
                 else -> t("Hammer batch · $batchSize hits, then OCR", "Серия Hammer · $batchSize удара, затем OCR")
