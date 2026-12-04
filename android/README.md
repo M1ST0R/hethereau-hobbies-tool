@@ -35,7 +35,7 @@ The stable overlay has no profile editor or Test button. It exposes a single ful
 - Capture the NTE **app/window**, not the entire display. Android asks for permission each time a capture session starts.
 - The initial cycle requires confirmed event-menu energy above zero. A confirmed zero stops the cycle.
 - Shop is tapped first. The clicker waits for the shop transition and the game's income HUD before it starts Hammer.
-- Below 70% income, Hammer is sent in batches of five gestures with 180 ms spacing. In the final 30%, HHT uses one hit followed by OCR.
+- Hammer is always sent in batches of five gestures with 180 ms spacing, including near and slightly above the target. A small overshoot is preferred to slowing the final part into one-hit OCR cycles.
 - Every successful Hammer batch is followed by **one fresh income OCR check**. If the value has not increased, HHT waits and repeats the Hammer batch. There is no fixed retry count: the delay backs off to 1.5, 2, then 3 seconds and stays at 3 seconds.
 - An invalid/low-confidence income result or an OCR timeout stops the automation instead of repeatedly polling the same frame or tapping blindly. The user can also stop it at any time.
 - When the target is reached, HHT taps Exit and Claim, verifies return to the event menu, and starts another challenge while confirmed energy remains above zero.
