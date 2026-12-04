@@ -7,14 +7,14 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-04
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.7-prototype` (`versionCode = 8`; debug version name has the `-debug` suffix)
-- **CI:** build for the current P2 changes is running; update this line with the successful run after validation
+- **Version:** `0.1.8-prototype` (`versionCode = 9`; debug version name has the `-debug` suffix)
+- **CI:** latest 0.1.8 build is running; record its result after validation
 - **Physical-device validation:** the user confirmed one complete Shop → Hammer → Exit → Claim cycle on 2026-12-04
 - **Capture mode:** use the NTE game as an **app/window**, not the entire display
 - **Idle OCR:** one scan every 7 seconds; clicker requests immediate income-only or energy-only scans
 - **Farming cadence:** eight Hammer gestures per batch at 60 ms spacing below 70% progress; one-hit/one-scan precision mode for the final 30%
 - **P2 cycle loop:** verifies event-menu energy, runs one challenge, taps Exit and Claim, verifies return to the event menu, and repeats while at least 32 energy remains
-- **OCR recovery:** ordinary valid reads do not trigger contrast preprocessing; each native OCR operation has an 8-second cancellation watchdog, and the clicker stops after two consecutive 10-second response timeouts
+- **OCR recovery:** ordinary valid reads do not trigger contrast preprocessing; each native OCR operation has an 8-second cancellation watchdog, and the clicker stops after two consecutive 10-second response timeouts or three consecutive invalid income results
 - **Point setup:** the built-in `NTE 20:9 landscape` profile and all four endpoints have been physically verified; the user confirmed the full single-cycle flow.
 
 ## Included
@@ -288,7 +288,7 @@ Implemented in the current branch:
 - Use the 32-energy desktop threshold before starting another run.
 - After Claim, invalidate the old menu reading, request fresh energy scans, require the event-menu Shop-button fingerprint plus two matching energy readings, then repeat while energy is sufficient.
 - Stop safely when the event menu/energy is not confirmed within 20 seconds.
-- Cancel a native OCR pass after 8 seconds; the clicker stops after two consecutive 10-second OCR response timeouts instead of retrying for minutes.
+- Cancel a native OCR pass after 8 seconds; the clicker stops after two consecutive 10-second OCR response timeouts or three consecutive invalid income results instead of retrying for minutes.
 - Avoid expensive contrast preprocessing when a valid reading already meets the clicker confidence threshold.
 
 Still to complete:
