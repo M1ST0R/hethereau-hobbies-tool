@@ -11,14 +11,19 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-04
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.9-prototype` (`versionCode = 10`; debug version name has the `-debug` suffix)
-- **Latest CI:** the 0.1.9 Android workflow is being built after the OCR and visitor-retry changes
+- **Version:** `0.1.10-prototype` (`versionCode = 11`; debug version name has the `-debug` suffix)
+- **Latest CI:** the 0.1.10 Android workflow validates the energy guard, Hammer retry series, and tap-gesture retries
 - **Physical-device validation:** the user confirmed one complete Shop → Hammer → Exit → Claim cycle on 2026-12-04
 - **Capture mode:** use the NTE game as an **app/window**, not the entire display
 - **Idle OCR:** one scan every 7 seconds; clicker requests immediate income-only or energy-only scans
-- **Farming cadence:** five Hammer gestures per batch at 120 ms spacing below 70% progress; one-hit/one-scan precision mode for the final 30%; after no confirmed income change, retries continue up to 12 batches with 1–2 second progressive waits
+- **Farming cadence:** five Hammer gestures per batch at 180 ms spacing below 70% progress; one-hit/one-scan precision mode for the final 30%; after no confirmed income change, retries use a three-tap Hammer series and continue up to 12 times with 1–2 second progressive waits
 - **Shop loading:** the clicker waits an additional 4 seconds after the tap service's Shop transition delay before the first income OCR scan
-- **P2 cycle loop:** verifies event-menu energy, runs one challenge, taps Exit and Claim, verifies return to the event menu, and repeats while at least 32 energy remains
+
+- **Energy guard:** any confirmed value above 0 is enough to start a cycle; `0` stops the loop. The previous 32-energy desktop reserve is not applied on Android.
+- **Tap reliability:** an Android gesture explicitly rejected or cancelled by the system is retried up to three total attempts, with a 300 ms pause. Hammer gestures use 180 ms inter-tap spacing. This does not retry gestures that Android reports as completed; OCR remains the check that the game actually registered income progress.
+- **Visitor retry series:** when OCR cannot confirm income progress after a Hammer batch, HHT waits for the next visitor window, sends three Hammer taps, then checks the income counter again.
+
+- **P2 cycle loop:** verifies event-menu energy, runs one challenge, taps Exit and Claim, verifies return to the event menu, and repeats while energy remains above zero
 - **OCR recovery:** ordinary valid reads do not trigger contrast preprocessing; each native OCR operation has an 8-second cancellation watchdog, and the clicker stops after two consecutive 10-second response timeouts or three consecutive invalid income results
 - **Point setup:** the built-in `NTE 20:9 landscape` profile and all four endpoints have been physically verified; the user confirmed the full single-cycle flow.
 
@@ -34,7 +39,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
 - A versioned built-in endpoint profile packaged in APK assets, with optional user overrides stored in app-private SharedPreferences.
 - Idle OCR throttled to one scan every 7 seconds, with explicit forced income reads for clicker verification.
-- Clicker: confirms event-menu energy before starting, taps Shop, retries once if the income HUD is absent, batches five Hammer taps with a 120 ms inter-tap delay below 70% progress, and switches to one-hit OCR verification near the target. After the target, it taps Exit → Claim, confirms return to the event menu using the Shop-button fingerprint and two energy readings, then starts another cycle while at least 32 energy remains. No-progress batches are retried up to 12 times with a progressive 1–2 second wait to tolerate visitors temporarily leaving and returning.
+- Clicker: confirms event-menu energy before starting, taps Shop, retries once if the income HUD is absent, batches five Hammer taps with a 180 ms inter-tap delay below 70% progress, and switches to one-hit OCR verification near the target. After the target, it taps Exit → Claim, confirms return to the event menu using the Shop-button fingerprint and two energy readings, then starts another cycle while energy remains above zero. A zero-energy reading stops the loop. No-progress batches are retried up to 12 times with a progressive 1–2 second wait; each retry uses a three-tap Hammer series and is followed by OCR verification.
 - A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
 
 ## Important: choose app/window capture, not full-display capture
@@ -278,7 +283,7 @@ P0 validation completed on the user's device on 2026-12-03:
 - Shop is the first action; the clicker waits for the game's transition/countdown and requires a valid income HUD before farming.
 - If the income HUD does not appear, Shop is retried once.
 - The baseline income is confirmed by two nearby readings with the same target.
-- Farming uses eight Hammer gestures per batch (60 ms spacing) below 70% progress, then switches to one hit followed by OCR in the final 30%.
+- The current Android flow uses five Hammer gestures per batch (180 ms spacing) below 70% progress, then switches to one hit followed by OCR in the final 30%.
 - A full single-cycle Shop → Hammer → Exit → Claim flow was confirmed by the user on-device on 2026-12-04.
 
 ### P2 — Repeated Owner Selection state machine — in progress
