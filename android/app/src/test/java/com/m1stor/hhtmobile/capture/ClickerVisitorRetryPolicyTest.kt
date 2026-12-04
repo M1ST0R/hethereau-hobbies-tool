@@ -19,6 +19,11 @@ class ClickerVisitorRetryPolicyTest {
         assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(12))
     }
 
+    @Test
+    fun retryHammerBatchContainsThreeTaps() {
+        assertEquals(3, ClickerVisitorRetryPolicy.RETRY_HAMMER_BATCH_SIZE)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsRetryNumbersOutsideConfiguredWindow() {
         ClickerVisitorRetryPolicy.retryDelayMs(13)
