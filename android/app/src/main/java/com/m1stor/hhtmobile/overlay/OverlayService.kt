@@ -1095,7 +1095,11 @@ class OverlayService : Service() {
         }, CLICKER_SCAN_RETRY_DELAY_MS)
     }
 
-    private fun startClickerHammer(precisionMode: Boolean = false) {
+    private fun startClickerHammer(
+        precisionMode: Boolean = clickerLastConfirmed?.let {
+            it.current >= (it.maximum * 0.70f).toInt()
+        } ?: false
+    ) {
         if (!clickerRunning) return
         clickerLowConfidenceCandidate = null
         clickerState = ClickerState.HAMMERING
