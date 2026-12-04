@@ -136,6 +136,14 @@ class MainActivity : Activity() {
                 topMargin = dp(22)
             }
         )
+
+        text(
+            root,
+            s("Version ${BuildConfig.VERSION_NAME}", "Версия ${BuildConfig.VERSION_NAME}"),
+            11,
+            "#7D8B9B",
+            18
+        )
         setScreenContent()
     }
 
