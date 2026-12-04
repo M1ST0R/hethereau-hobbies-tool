@@ -323,7 +323,7 @@ jobs:
             :app:assembleStableRelease
 
       - name: Verify Android development APK update signature
-        if: ${{ secrets.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
         working-directory: android
         env:
           HHT_DEBUG_KEYSTORE_PATH: ${{ runner.temp }}/hht-debug-update.keystore
