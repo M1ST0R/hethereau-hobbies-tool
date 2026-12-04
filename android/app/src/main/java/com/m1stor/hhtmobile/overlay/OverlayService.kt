@@ -1271,8 +1271,8 @@ class OverlayService : Service() {
             return
         }
         // Keep a slightly slower Android cadence to reduce dropped game inputs.
-        // A customer may temporarily leave the counter unchanged; after a full
-        // batch the OCR retries and the visitor policy schedules another batch.
+        // Every completed batch gets exactly one fresh income OCR verification.
+        // If the counter has not increased, schedule another batch with backoff.
         // Keep one-hit/one-scan precision mode in the final 30%.
         val batchSize = if (precisionMode) 1 else 5
         publishTapState(
