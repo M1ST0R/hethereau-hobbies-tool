@@ -1235,8 +1235,8 @@ class OverlayService : Service() {
         publishTapState(
             true,
             t(
-                "No income progress · repeating Hammer until it increases",
-                "Доход не изменился · повторяю Hammer до прироста"
+                "No income progress ($reason) · repeating Hammer until it increases",
+                "Доход не изменился ($reason) · повторяю Hammer до прироста"
             )
         )
         val generation = clickerGeneration
