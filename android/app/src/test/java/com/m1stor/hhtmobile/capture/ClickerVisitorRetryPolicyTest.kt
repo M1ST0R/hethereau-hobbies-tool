@@ -6,18 +6,19 @@ import org.junit.Test
 class ClickerVisitorRetryPolicyTest {
     @Test
     fun retriesSeveralTimesForTemporaryVisitorAbsence() {
-        assertEquals(3, ClickerVisitorRetryPolicy.MAX_NO_PROGRESS_RETRIES)
+        assertEquals(6, ClickerVisitorRetryPolicy.MAX_NO_PROGRESS_RETRIES)
     }
 
     @Test
     fun graduallyIncreasesWaitBetweenRetries() {
         assertEquals(1_500L, ClickerVisitorRetryPolicy.retryDelayMs(1))
-        assertEquals(1_500L, ClickerVisitorRetryPolicy.retryDelayMs(2))
-        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(3))
+        assertEquals(1_500L, ClickerVisitorRetryPolicy.retryDelayMs(3))
+        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(4))
+        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(6))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsRetryNumbersOutsideConfiguredWindow() {
-        ClickerVisitorRetryPolicy.retryDelayMs(4)
+        ClickerVisitorRetryPolicy.retryDelayMs(7)
     }
 }
