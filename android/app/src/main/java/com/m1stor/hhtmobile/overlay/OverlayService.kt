@@ -773,8 +773,8 @@ class OverlayService : Service() {
             .setTitle(t("Start guarded clicker?", "Запустить защищённый кликер?"))
             .setMessage(
                 t(
-                    "Start from the Owner Selection event menu. HHT confirms energy, farms income, taps Exit and Claim, then waits for the event menu and repeats while at least 32 energy remains. Stop is always available.",
-                    "Запускай из меню «Подборка владельца». HHT проверит энергию, наберёт доход, нажмёт Exit и Claim, дождётся возврата в меню события и повторит цикл, пока остаётся минимум 32 энергии. Остановить можно в любой момент."
+                    "Start from the Owner Selection event menu. HHT starts with any positive energy, farms income, taps Exit and Claim, then repeats after confirming the event menu. It stops when energy reaches 0. Stop is always available.",
+                    "Запускай из меню «Подборка владельца». HHT начнёт цикл при любом количестве энергии выше нуля, наберёт доход, нажмёт Exit и Claim и повторит цикл после подтверждения меню. При 0 энергии остановится. Остановить можно в любой момент."
                 )
             )
             .setNegativeButton(t("Cancel", "Отмена"), null)
@@ -831,8 +831,8 @@ class OverlayService : Service() {
         if (menuConfirmed && current in 0..maximum && maximum > 0) {
             if (!ClickerCyclePolicy.hasEnoughEnergy(current, maximum)) {
                 val summary = t(
-                    "Completed ${clickerCyclesCompleted} cycle(s). Energy is ${current}/${maximum}; at least ${ClickerCyclePolicy.MINIMUM_ENERGY_PER_CYCLE} is needed for another run.",
-                    "Завершено циклов: ${clickerCyclesCompleted}. Энергия ${current}/${maximum}; для следующего нужно минимум ${ClickerCyclePolicy.MINIMUM_ENERGY_PER_CYCLE}."
+                    "Completed ${clickerCyclesCompleted} cycle(s). Energy is ${current}/${maximum}; another run requires energy above 0.",
+                    "Завершено циклов: ${clickerCyclesCompleted}. Энергия ${current}/${maximum}; для следующего запуска нужна энергия выше 0."
                 )
                 finishClicker(true, summary)
                 return
@@ -1206,8 +1206,8 @@ class OverlayService : Service() {
         publishTapState(
             true,
             t(
-                "$reason · retry ${clickerReadAttempts}/$maxAttempts",
-                "$reason · повтор ${clickerReadAttempts}/$maxAttempts"
+                "$reason · retry ${clickerReadAttempts.coerceAtLeast(1)}/$maxAttempts",
+                "$reason · повтор ${clickerReadAttempts.coerceAtLeast(1)}/$maxAttempts"
             )
         )
         clickerHandler.postDelayed({
@@ -1231,9 +1231,9 @@ class OverlayService : Service() {
             finishClicker(false, t("Missing Hammer endpoint", "Не задана точка Hammer"))
             return
         }
-        // Match the desktop's 120 ms input cadence. A customer may temporarily
-        // leave the counter unchanged; after a full batch the OCR retries and
-        // ClickerVisitorRetryPolicy schedules another batch with a longer pause.
+        // Keep a slightly slower Android cadence to reduce dropped game inputs.
+        // A customer may temporarily leave the counter unchanged; after a full
+        // batch the OCR retries and the visitor policy schedules another batch.
         // Keep one-hit/one-scan precision mode in the final 30%.
         val batchSize = if (precisionMode) 1 else 5
         publishTapState(
@@ -1476,14 +1476,29 @@ class OverlayService : Service() {
                 getLocationOnScreen(windowOrigin)
                 val cx = tapX - windowOrigin[0]
                 val cy = tapY - windowOrigin[1]
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp(3).toFloat()
-                paint.color = Color.RED
-                canvas.drawCircle(cx, cy, dp(15).toFloat(), paint)
-                canvas.drawLine(cx - dp(21), cy, cx + dp(21), cy, paint)
-                canvas.drawLine(cx, cy - dp(21), cx, cy + dp(21), paint)
+                // HHT palette: graphite base with teal/cyan accents.
                 paint.style = Paint.Style.FILL
-                paint.color = Color.YELLOW
+                paint.color = Color.argb(190, 15, 22, 32)
+                canvas.drawCircle(cx, cy, dp(23).toFloat(), paint)
+
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = dp(5).toFloat()
+                paint.color = Color.rgb(15, 22, 32)
+                canvas.drawCircle(cx, cy, dp(17).toFloat(), paint)
+                canvas.drawLine(cx - dp(22), cy, cx + dp(22), cy, paint)
+                canvas.drawLine(cx, cy - dp(22), cx, cy + dp(22), paint)
+
+                paint.strokeWidth = dp(2.5f).toFloat()
+                paint.color = Color.rgb(28, 166, 164)
+                canvas.drawCircle(cx, cy, dp(17).toFloat(), paint)
+                canvas.drawLine(cx - dp(22), cy, cx + dp(22), cy, paint)
+                canvas.drawLine(cx, cy - dp(22), cx, cy + dp(22), paint)
+
+                paint.style = Paint.Style.FILL
+                paint.color = Color.WHITE
+                canvas.drawCircle(cx, cy, dp(5).toFloat(), paint)
+                paint.color = Color.rgb(108, 216, 213)
                 canvas.drawCircle(cx, cy, dp(3).toFloat(), paint)
             }
         }
