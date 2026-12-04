@@ -1,7 +1,6 @@
 package com.m1stor.hhtmobile.capture
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ClickerVisitorRetryPolicyTest {
