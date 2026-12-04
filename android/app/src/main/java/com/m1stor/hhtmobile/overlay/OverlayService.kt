@@ -41,20 +41,27 @@ import kotlin.math.roundToInt
 class OverlayService : Service() {
     private enum class ClickerState {
         IDLE,
+        WAITING_FOR_EVENT_MENU,
         OPENING_SHOP,
         CONFIRMING_INCOME,
         HAMMERING,
-        VERIFYING_HIT
+        VERIFYING_HIT,
+        EXITING_SHOP,
+        CLAIMING_REWARD
     }
 
     private companion object {
-        const val CLICKER_SCAN_RETRY_DELAY_MS = 350L
-        const val CLICKER_SCAN_TIMEOUT_MS = 3_000L
+        const val CLICKER_SCAN_RETRY_DELAY_MS = 300L
+        const val CLICKER_SCAN_TIMEOUT_MS = 10_000L
         const val CLICKER_MIN_OCR_CONFIDENCE = 8
         const val CLICKER_INITIAL_READ_ATTEMPTS = 6
         const val CLICKER_HIT_READ_ATTEMPTS = 8
         const val CLICKER_MAX_SHOP_ATTEMPTS = 2
-        const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 5
+        const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 2
+        const val CLICKER_MAX_OCR_TIMEOUTS = 2
+        const val CLICKER_MENU_POLL_INTERVAL_MS = 500L
+        const val CLICKER_MENU_MAX_WAIT_MS = 20_000L
+        const val CLICKER_MINIMUM_ENERGY_PER_CYCLE = 32
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
         const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 2_500L
     }
@@ -85,6 +92,8 @@ class OverlayService : Service() {
     private var clickerReadAttempts = 0
     private var clickerShopAttempts = 0
     private var clickerNoProgressHammerRetries = 0
+    private var clickerConsecutiveOcrTimeouts = 0
+    private var clickerCyclesCompleted = 0
     private var clickerBaselineCandidate: CounterOcr.CounterValue? = null
     private var clickerLowConfidenceCandidate: CounterOcr.CounterValue? = null
     private var clickerScreenWidth = 0
@@ -230,14 +239,25 @@ class OverlayService : Service() {
             },
             LinearLayout.LayoutParams(0, dp(32), 1f)
         )
-        header.addView(btn("⌄") { collapse() })
-        header.addView(btn("✕") { exitApplication() }.apply {
-            contentDescription = t("Close and exit HHT", "Закрыть и выйти из HHT")
-            minimumWidth = dp(42)
-            setTextSize(18f)
-            background = shape(Color.rgb(190, 48, 65), dp(10))
-            setTextColor(Color.WHITE)
-        })
+        header.addView(
+            btn("⌄") { collapse() }.apply {
+                minimumWidth = 0
+                setPadding(0, 0, 0, 0)
+                textSize = 11f
+            },
+            LinearLayout.LayoutParams(dp(40), dp(38))
+        )
+        header.addView(
+            btn("✕") { exitApplication() }.apply {
+                contentDescription = t("Close and exit HHT", "Закрыть и выйти из HHT")
+                minimumWidth = 0
+                setPadding(0, 0, 0, 0)
+                textSize = 11f
+                background = shape(Color.rgb(190, 48, 63), dp(10))
+                setTextColor(Color.WHITE)
+            },
+            LinearLayout.LayoutParams(dp(40), dp(38))
+        )
         card.addView(header)
 
         label(card, t("INCOME OCR", "РАСПОЗНАВАНИЕ ДОХОДА"), 10, "#6F879D", top = 9, bold = true)
@@ -731,8 +751,7 @@ class OverlayService : Service() {
         }
 
         val points = TapPointStore.load(this)
-        val missing = listOf(TapEndpoint.SHOP, TapEndpoint.HAMMER)
-            .filterNot { points.containsKey(it) }
+        val missing = TapEndpoint.required.filterNot { points.containsKey(it) }
         if (missing.isNotEmpty()) {
             tapStatus?.text = t(
                 "Missing clicker endpoints: ${missing.joinToString { it.label(true) }}",
@@ -751,8 +770,8 @@ class OverlayService : Service() {
             .setTitle(t("Start guarded clicker?", "Запустить защищённый кликер?"))
             .setMessage(
                 t(
-                    "Start from the Owner Selection event menu with the Open shop button visible. HHT will tap Shop, wait for the game's 3-second countdown, then tap Hammer one hit at a time. It checks income after every hit and retries a missed Shop tap once. Stop is always available. Exit and Claim remain manual for now.",
-                    "Запускай из меню «Подборка владельца», когда видна кнопка «Открыть магазин». HHT нажмёт Shop, дождётся игрового отсчёта 3 секунды и будет бить молотком по одному разу, проверяя доход после каждого удара. Если магазин не откроется, HHT повторит нажатие один раз. Кликер можно остановить в любой момент. Выход и получение награды пока вручную."
+                    "Start from the Owner Selection event menu. HHT confirms energy, farms income, taps Exit and Claim, then waits for the event menu and repeats while at least 32 energy remains. Stop is always available.",
+                    "Запускай из меню «Подборка владельца». HHT проверит энергию, наберёт доход, нажмёт Exit и Claim, дождётся возврата в меню события и повторит цикл, пока остаётся минимум 32 энергии. Остановить можно в любой момент."
                 )
             )
             .setNegativeButton(t("Cancel", "Отмена"), null)
@@ -783,10 +802,78 @@ class OverlayService : Service() {
         clickerReadAttempts = 0
         clickerShopAttempts = 0
         clickerNoProgressHammerRetries = 0
+        clickerConsecutiveOcrTimeouts = 0
+        clickerCyclesCompleted = 0
         clickerBaselineCandidate = null
         clickerLowConfidenceCandidate = null
 
-        tapShop()
+        awaitEventMenuAndContinue()
+    }
+
+    /**
+     * The energy OCR service marks the event menu only after it has recognized
+     * the ratio twice and matched the visible Open shop button. This is the
+     * gate before the first cycle and after every reward claim.
+     */
+    private fun awaitEventMenuAndContinue(attempt: Int = 0) {
+        if (!clickerRunning) return
+        clickerState = ClickerState.WAITING_FOR_EVENT_MENU
+
+        val menuConfirmed = prefs.getBoolean("energy_in_event_menu", false) &&
+            prefs.getBoolean("energy_menu_confirmed", false)
+        val current = prefs.getInt("energy_current", -1)
+        val maximum = prefs.getInt("energy_max", -1)
+
+        if (menuConfirmed && current in 0..maximum && maximum > 0) {
+            if (current < CLICKER_MINIMUM_ENERGY_PER_CYCLE) {
+                val summary = t(
+                    "Completed ${clickerCyclesCompleted} cycle(s). Energy is ${current}/${maximum}; at least ${CLICKER_MINIMUM_ENERGY_PER_CYCLE} is needed for another run.",
+                    "Завершено циклов: ${clickerCyclesCompleted}. Энергия ${current}/${maximum}; для следующего нужно минимум ${CLICKER_MINIMUM_ENERGY_PER_CYCLE}."
+                )
+                finishClicker(true, summary)
+                return
+            }
+
+            clickerShopAttempts = 0
+            clickerReadAttempts = 0
+            publishTapState(
+                true,
+                t(
+                    "Event menu confirmed · energy ${current}/${maximum} · starting cycle ${clickerCyclesCompleted + 1}",
+                    "Меню события подтверждено · энергия ${current}/${maximum} · запускаю цикл ${clickerCyclesCompleted + 1}"
+                )
+            )
+            tapShop()
+            return
+        }
+
+        if (attempt * CLICKER_MENU_POLL_INTERVAL_MS >= CLICKER_MENU_MAX_WAIT_MS) {
+            finishClicker(
+                false,
+                t(
+                    "Event menu / energy was not confirmed within 20 seconds. No next taps were sent.",
+                    "Меню события и энергия не подтвердились за 20 секунд. Следующие нажатия не отправлял."
+                )
+            )
+            return
+        }
+
+        if (attempt == 0 || attempt % 3 == 0) {
+            sendCapture(AppActions.ACTION_SCAN_ENERGY_NOW)
+        }
+        publishTapState(
+            true,
+            t(
+                "Waiting for a confirmed event menu and energy reading…",
+                "Ожидаю подтверждения меню события и распознавания энергии…"
+            )
+        )
+        val generation = clickerGeneration
+        clickerHandler.postDelayed({
+            if (clickerRunning && clickerGeneration == generation) {
+                awaitEventMenuAndContinue(attempt + 1)
+            }
+        }, CLICKER_MENU_POLL_INTERVAL_MS)
     }
 
     /**
@@ -896,7 +983,20 @@ class OverlayService : Service() {
         val timeout = Runnable {
             if (clickerRunning && clickerGeneration == generation && clickerAwaitingOcr) {
                 clickerAwaitingOcr = false
-                scheduleClickerScanRetry(t("OCR response timed out", "Не дождался ответа OCR"))
+                clickerConsecutiveOcrTimeouts += 1
+                if (clickerConsecutiveOcrTimeouts >= CLICKER_MAX_OCR_TIMEOUTS) {
+                    finishClicker(
+                        false,
+                        t(
+                            "OCR timed out twice. Automation stopped safely instead of waiting indefinitely or sending blind taps.",
+                            "OCR дважды не ответил вовремя. Автоматизация безопасно остановлена: без бесконечного ожидания и дополнительных нажатий вслепую."
+                        )
+                    )
+                } else {
+                    scheduleClickerScanRetry(
+                        t("OCR response timed out · one retry", "OCR не ответил вовремя · одна повторная проверка")
+                    )
+                }
             }
         }
         clickerScanTimeout = timeout
@@ -909,6 +1009,7 @@ class OverlayService : Service() {
         clickerScanTimeout?.let { clickerHandler.removeCallbacks(it) }
         clickerScanTimeout = null
         clickerAwaitingOcr = false
+        clickerConsecutiveOcrTimeouts = 0
 
         val valid = intent.getBooleanExtra(AppActions.EXTRA_INCOME_VALID, false)
         val current = intent.getIntExtra(AppActions.EXTRA_INCOME_CURRENT, -1)
@@ -1142,7 +1243,7 @@ class OverlayService : Service() {
 
     private fun completeChallengeAndClaimReward(value: CounterOcr.CounterValue) {
         if (!clickerRunning) return
-        clickerState = ClickerState.IDLE
+        clickerState = ClickerState.EXITING_SHOP
         publishTapState(
             true,
             t(
@@ -1153,16 +1254,25 @@ class OverlayService : Service() {
         hideAssistantOverlaysForTap()
         dispatchClickerEndpoint(TapEndpoint.EXIT) {
             if (!clickerRunning) return@dispatchClickerEndpoint
-            publishTapState(true, t("Challenge exited · claiming reward", "Испытание закрыто · забираю награду"))
+            clickerState = ClickerState.CLAIMING_REWARD
+            publishTapState(true, t("Exit completed · claiming reward", "Выход выполнен · забираю награду"))
             dispatchClickerEndpoint(TapEndpoint.CLAIM) {
                 if (!clickerRunning) return@dispatchClickerEndpoint
-                finishClicker(
+                clickerCyclesCompleted += 1
+                // Invalidate the previous menu reading. The next cycle may start
+                // only after ScreenCaptureService recognizes the event menu again.
+                prefs.edit()
+                    .putBoolean("energy_in_event_menu", false)
+                    .putBoolean("energy_menu_confirmed", false)
+                    .apply()
+                publishTapState(
                     true,
                     t(
-                        "Challenge completed and reward claimed · ${value.current}/${value.maximum}",
-                        "Испытание завершено, награда получена · ${value.current}/${value.maximum}"
+                        "Reward claim gesture completed · verifying return to event menu",
+                        "Жест получения награды выполнен · проверяю возврат в меню события"
                     )
                 )
+                awaitEventMenuAndContinue()
             }
         }
     }
