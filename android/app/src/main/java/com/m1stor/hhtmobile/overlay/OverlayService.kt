@@ -50,9 +50,11 @@ class OverlayService : Service() {
         const val CLICKER_SCAN_RETRY_DELAY_MS = 500L
         const val CLICKER_SCAN_TIMEOUT_MS = 3_000L
         const val CLICKER_MIN_OCR_CONFIDENCE = 8
-        const val CLICKER_INITIAL_READ_ATTEMPTS = 3
-        const val CLICKER_HIT_READ_ATTEMPTS = 8
+        const val CLICKER_INITIAL_READ_ATTEMPTS = 6
+        const val CLICKER_HIT_READ_ATTEMPTS = 12
         const val CLICKER_MAX_SHOP_ATTEMPTS = 2
+        const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 5
+        const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
     }
 
     private lateinit var wm: WindowManager
@@ -80,6 +82,8 @@ class OverlayService : Service() {
     private var clickerLastConfirmed: CounterOcr.CounterValue? = null
     private var clickerReadAttempts = 0
     private var clickerShopAttempts = 0
+    private var clickerNoProgressHammerRetries = 0
+    private var clickerBaselineCandidate: CounterOcr.CounterValue? = null
     private var clickerScreenWidth = 0
     private var clickerScreenHeight = 0
 
@@ -744,7 +748,8 @@ class OverlayService : Service() {
             .setNegativeButton(t("Cancel", "Отмена"), null)
             .setPositiveButton(t("Start", "Запустить")) { dialogInterface, _ ->
                 dialogInterface.dismiss()
-                Handler(Looper.getMainLooper()).post { beginClicker() }
+                // Give Android time to dismiss the overlay dialog before injecting a game tap.
+                clickerHandler.postDelayed({ beginClicker() }, CLICKER_FIRST_TAP_SETTLE_MS)
             }
             .create()
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
@@ -767,6 +772,8 @@ class OverlayService : Service() {
         clickerLastConfirmed = null
         clickerReadAttempts = 0
         clickerShopAttempts = 0
+        clickerNoProgressHammerRetries = 0
+        clickerBaselineCandidate = null
 
         tapShop()
     }
@@ -800,7 +807,10 @@ class OverlayService : Service() {
             }
         )
 
-        dispatchClickerEndpoint(TapEndpoint.SHOP) {
+        val generation = clickerGeneration
+        clickerHandler.postDelayed({
+            if (!clickerRunning || clickerGeneration != generation) return@postDelayed
+            dispatchClickerEndpoint(TapEndpoint.SHOP) {
             if (!clickerRunning) return@dispatchClickerEndpoint
             clickerState = ClickerState.CONFIRMING_INCOME
             clickerReadAttempts = 0
@@ -815,7 +825,8 @@ class OverlayService : Service() {
                 t("Waiting for the income counter…", "Ожидаю появления счётчика дохода…")
             )
             requestClickerIncomeScan()
-        }
+            }
+        }, CLICKER_FIRST_TAP_SETTLE_MS)
     }
 
     private fun dispatchClickerEndpoint(endpoint: TapEndpoint, onCompleted: () -> Unit) {
@@ -904,21 +915,38 @@ class OverlayService : Service() {
                     return
                 }
 
-                clickerLastConfirmed = reading
+                val first = clickerBaselineCandidate
+                val tolerance = maxOf(6, (reading.maximum * 0.01f).toInt())
+                if (first == null || first.maximum != reading.maximum ||
+                    kotlin.math.abs(first.current - reading.current) > tolerance
+                ) {
+                    clickerBaselineCandidate = reading
+                    scheduleClickerScanRetry(
+                        t(
+                            "Confirming initial income reading · ${reading.current}/${reading.maximum}",
+                            "Подтверждаю начальный доход · ${reading.current}/${reading.maximum}"
+                        )
+                    )
+                    return
+                }
+
+                val baseline = if (reading.current >= first.current) reading else first
+                clickerBaselineCandidate = null
+                clickerLastConfirmed = baseline
                 clickerReadAttempts = 0
                 publishTapState(
                     true,
                     t(
-                        "Income detected: ${reading.current}/${reading.maximum}",
-                        "Доход распознан: ${reading.current}/${reading.maximum}"
+                        "Income confirmed: ${baseline.current}/${baseline.maximum}",
+                        "Доход подтверждён: ${baseline.current}/${baseline.maximum}"
                     )
                 )
-                if (reading.current >= reading.maximum) {
+                if (baseline.current >= baseline.maximum) {
                     finishClicker(
                         true,
                         t(
-                            "Income target already reached: ${reading.current}/${reading.maximum}",
-                            "Цель по доходу уже достигнута: ${reading.current}/${reading.maximum}"
+                            "Income target already reached: ${baseline.current}/${baseline.maximum}",
+                            "Цель по доходу уже достигнута: ${baseline.current}/${baseline.maximum}"
                         )
                     )
                 } else {
@@ -955,6 +983,7 @@ class OverlayService : Service() {
 
                 clickerLastConfirmed = reading
                 clickerReadAttempts = 0
+                clickerNoProgressHammerRetries = 0
                 publishTapState(
                     true,
                     t(
@@ -990,6 +1019,24 @@ class OverlayService : Service() {
                 clickerShopAttempts < CLICKER_MAX_SHOP_ATTEMPTS
             ) {
                 tapShop()
+                return
+            }
+
+            if (clickerState == ClickerState.VERIFYING_HIT &&
+                clickerNoProgressHammerRetries < CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES
+            ) {
+                clickerNoProgressHammerRetries += 1
+                clickerReadAttempts = 0
+                publishTapState(
+                    true,
+                    t(
+                        "No progress confirmed · retrying Hammer ${clickerNoProgressHammerRetries}/${CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES}",
+                        "Прирост не подтверждён · повтор Hammer ${clickerNoProgressHammerRetries}/${CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES}"
+                    )
+                )
+                clickerHandler.postDelayed({
+                    if (clickerRunning) startClickerHammer()
+                }, CLICKER_SCAN_RETRY_DELAY_MS)
                 return
             }
 
@@ -1055,6 +1102,7 @@ class OverlayService : Service() {
         clickerScanTimeout?.let { clickerHandler.removeCallbacks(it) }
         clickerScanTimeout = null
         clickerLastConfirmed = null
+        clickerBaselineCandidate = null
         prefs.edit().putBoolean("clicker_last_result_success", success).apply()
         TapAccessibilityService.stopPoints()
         publishTapState(false, message)
