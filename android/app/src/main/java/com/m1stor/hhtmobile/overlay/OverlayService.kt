@@ -273,14 +273,9 @@ class OverlayService : Service() {
         )
         card.addView(header)
 
-        label(
-            card,
-            if (BuildConfig.IS_DEV_BUILD) t("INCOME OCR", "РАСПОЗНАВАНИЕ ДОХОДА") else t("INCOME", "ДОХОД"),
-            10,
-            "#6F879D",
-            top = 9,
-            bold = true
-        )
+        if (BuildConfig.IS_DEV_BUILD) {
+            label(card, t("INCOME OCR", "РАСПОЗНАВАНИЕ ДОХОДА"), 10, "#6F879D", top = 9, bold = true)
+        }
         val savedReadout = prefs.getString("last_ocr_readout", null)
         metrics = label(
             card,
@@ -290,14 +285,9 @@ class OverlayService : Service() {
             top = 5,
             bold = true
         )
-        label(
-            card,
-            if (BuildConfig.IS_DEV_BUILD) t("ENERGY · EVENT MENU", "ЭНЕРГИЯ · МЕНЮ СОБЫТИЯ") else t("ENERGY", "ЭНЕРГИЯ"),
-            10,
-            "#6F879D",
-            top = 9,
-            bold = true
-        )
+        if (BuildConfig.IS_DEV_BUILD) {
+            label(card, t("ENERGY · EVENT MENU", "ЭНЕРГИЯ · МЕНЮ СОБЫТИЯ"), 10, "#6F879D", top = 9, bold = true)
+        }
         energyMetrics = label(
             card,
             if (BuildConfig.IS_DEV_BUILD) {
