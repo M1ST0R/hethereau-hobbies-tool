@@ -6,13 +6,18 @@ import org.junit.Test
 
 class ClickerCyclePolicyTest {
     @Test
-    fun acceptsExactlyMinimumEnergy() {
-        assertTrue(ClickerCyclePolicy.hasEnoughEnergy(32, 700))
+    fun acceptsOneEnergy() {
+        assertTrue(ClickerCyclePolicy.hasEnoughEnergy(1, 700))
     }
 
     @Test
-    fun rejectsEnergyBelowMinimum() {
-        assertFalse(ClickerCyclePolicy.hasEnoughEnergy(31, 700))
+    fun acceptsTwoEnergy() {
+        assertTrue(ClickerCyclePolicy.hasEnoughEnergy(2, 700))
+    }
+
+    @Test
+    fun rejectsZeroEnergy() {
+        assertFalse(ClickerCyclePolicy.hasEnoughEnergy(0, 700))
     }
 
     @Test
