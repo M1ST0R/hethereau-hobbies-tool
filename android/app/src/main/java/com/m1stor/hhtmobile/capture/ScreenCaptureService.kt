@@ -63,6 +63,7 @@ class ScreenCaptureService : Service() {
     @Volatile private var forceNextFrame = true
     @Volatile private var forceIncomeNextFrame = false
     @Volatile private var lastOcrAt = 0L
+    @Volatile private var lastConfirmedIncomeMaximum: Int? = null
 
     // Energy is visible in the dedicated event-menu HUD region. Keep the last
     // confirmed value while that region is absent during the challenge/reward.
@@ -168,6 +169,7 @@ class ScreenCaptureService : Service() {
         forceNextFrame = true
         forceIncomeNextFrame = false
         lastOcrAt = 0L
+        lastConfirmedIncomeMaximum = null
         getSharedPreferences("hht_mobile", MODE_PRIVATE).edit()
             .putBoolean("energy_in_event_menu", false)
             .putBoolean("energy_menu_confirmed", false)
@@ -650,32 +652,51 @@ class ScreenCaptureService : Service() {
             val result = runCatching {
                 val recognizer = tesseractCounter()
                 val first = recognizer.recognize(incomeBitmap)
-                if (!allowRetry) {
-                    first
-                } else {
-                    // The PC OCR does not trust a single preprocessing pass.
-                    // Run a second, enlarged contrast pass even when the first
-                    // pass produced a ratio: a syntactically valid OCR result
-                    // can still lose leading digits (e.g. 270 instead of 1270).
+                val second = if (allowRetry) {
+                    // Repeat recognition with a larger contrast-enhanced crop.
                     val retry = createContrastRetry(incomeBitmap)
-                    val second = try {
+                    try {
                         recognizer.recognize(retry)
                     } finally {
                         retry.recycle()
                     }
-                    val firstValue = CounterOcr.parseIncome(first.text)
-                    val secondValue = CounterOcr.parseIncome(second.text)
-                    when {
-                        firstValue != null && secondValue != null &&
-                            firstValue.maximum == secondValue.maximum -> {
-                            if (firstValue.current >= secondValue.current) first else second
-                        }
-                        firstValue != null -> first
-                        secondValue != null -> second
-                        second.confidence > first.confidence -> second
-                        else -> first
+                } else {
+                    first
+                }
+
+                val firstValue = CounterOcr.parseIncome(first.text)
+                val secondValue = CounterOcr.parseIncome(second.text)
+                val selected = when {
+                    firstValue != null && secondValue != null &&
+                        firstValue.maximum == secondValue.maximum -> {
+                        if (firstValue.current >= secondValue.current) first else second
+                    }
+                    firstValue != null -> first
+                    secondValue != null -> second
+                    second.confidence > first.confidence -> second
+                    else -> first
+                }
+                var parsed = CounterOcr.parseIncome(selected.text)
+
+                // Desktop OCR separates the animated yellow numerator from
+                // the static white target. Use the same fallback on Android
+                // when both whole-line passes fail, avoiding a false stop when
+                // four-digit values grow wider or the slash gets blurred.
+                if (parsed == null && allowRetry) {
+                    val split = recognizeSeparatedIncome(incomeBitmap, recognizer)
+                    if (split != null) {
+                        parsed = split.first
+                        val combinedText = "${split.first.current}/${split.first.maximum}"
+                        lastConfirmedIncomeMaximum = split.first.maximum
+                        return@runCatching TesseractCounterOcr.ResultText(
+                            combinedText,
+                            split.second
+                        ) to parsed
                     }
                 }
+
+                parsed?.let { lastConfirmedIncomeMaximum = it.maximum }
+                selected to parsed
             }
             incomeBitmap.recycle()
 
@@ -683,10 +704,11 @@ class ScreenCaptureService : Service() {
                 val english = getSharedPreferences("hht_mobile", MODE_PRIVATE)
                     .getString("lang", "en") != "ru"
                 result.fold(
-                    onSuccess = { recognition ->
+                    onSuccess = { resultPair ->
+                        val recognition = resultPair.first
+                        val parsedIncome = resultPair.second
                         val recognizedText = recognition.text
                         val raw = recognizedText.replace(Regex("""\s+"""), " ").trim().take(48).ifBlank { "<empty>" }
-                        val parsedIncome = CounterOcr.parseIncome(recognizedText)
                         val formatted = CounterOcr.formatIncome(recognizedText, english)
                         val diagnostics = "frame=$frameSize crop=$cropSize conf=${recognition.confidence} luma={$cropStats} raw=$raw"
                         Log.i("HHT_OCR", "income $diagnostics")
@@ -711,12 +733,98 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun recognizeSeparatedIncome(
+        source: Bitmap,
+        recognizer: TesseractCounterOcr
+    ): Pair<CounterOcr.CounterValue, Int>? {
+        val width = source.width
+        val height = source.height
+        if (width < 4 || height < 4) return null
+        val splitX = (width * 0.54f).toInt().coerceIn(1, width - 1)
+        val maximum = recognizeDigitMask(
+            source, splitX, 0, width, height, recognizer, DigitColorMode.WHITE
+        )?.first ?: return null
+        if (maximum !in 100..10_000_000) return null
+        val currentResult = recognizeDigitMask(
+            source, 0, 0, splitX, height, recognizer, DigitColorMode.YELLOW,
+            expectedMaximum = maximum
+        ) ?: return null
+        return CounterOcr.CounterValue(currentResult.first, maximum) to currentResult.second
+    }
+
+    private enum class DigitColorMode { YELLOW, WHITE }
+
+    private fun recognizeDigitMask(
+        source: Bitmap,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        recognizer: TesseractCounterOcr,
+        colorMode: DigitColorMode,
+        expectedMaximum: Int? = null
+    ): Pair<Int, Int>? {
+        val cropWidth = right - left
+        val cropHeight = bottom - top
+        if (cropWidth <= 0 || cropHeight <= 0) return null
+        val sourcePixels = IntArray(cropWidth * cropHeight)
+        source.getPixels(sourcePixels, 0, cropWidth, left, top, cropWidth, cropHeight)
+        val maskPixels = IntArray(sourcePixels.size)
+        var selectedPixels = 0
+        for (index in sourcePixels.indices) {
+            val pixel = sourcePixels[index]
+            val red = android.graphics.Color.red(pixel)
+            val green = android.graphics.Color.green(pixel)
+            val blue = android.graphics.Color.blue(pixel)
+            val minimum = minOf(red, green, blue)
+            val maximum = maxOf(red, green, blue)
+            val selected = when (colorMode) {
+                DigitColorMode.YELLOW ->
+                    red > 120 && green > 80 && blue < 150 &&
+                        red > green * 1.04f && green > blue * 1.12f
+                DigitColorMode.WHITE ->
+                    minimum > 150 && maximum - minimum < 75
+            }
+            if (selected) {
+                maskPixels[index] = android.graphics.Color.WHITE
+                selectedPixels += 1
+            } else {
+                maskPixels[index] = android.graphics.Color.BLACK
+            }
+        }
+        if (selectedPixels < 6) return null
+
+        val mask = Bitmap.createBitmap(cropWidth, cropHeight, Bitmap.Config.ARGB_8888)
+        try {
+            mask.setPixels(maskPixels, 0, cropWidth, 0, 0, cropWidth, cropHeight)
+            val scaled = Bitmap.createScaledBitmap(mask, cropWidth * 4, cropHeight * 4, true)
+            try {
+                val result = recognizer.recognize(scaled)
+                val numbers = Regex("""\\d{1,7}""").findAll(result.text)
+                    .mapNotNull { it.value.toIntOrNull() }
+                    .toList()
+                val chosen = if (colorMode == DigitColorMode.YELLOW) {
+                    val target = expectedMaximum ?: return null
+                    val upper = maxOf(target.toLong() * 3L, target.toLong() + 1_000L)
+                    numbers.filter { it.toLong() in 0L..upper }.maxOrNull()
+                } else {
+                    numbers.filter { it in 100..10_000_000 }.maxOrNull()
+                } ?: return null
+                return chosen to result.confidence
+            } finally {
+                scaled.recycle()
+            }
+        } finally {
+            mask.recycle()
+        }
+    }
+
     private fun cropIncomeRegion(source: Bitmap): Bitmap {
         // Numeric part of the upper-right income row, calibrated against
         // the supplied 2244×1008 phone screenshots.
-        val left = (source.width * 0.835f).toInt().coerceIn(0, source.width - 1)
+        val left = (source.width * 0.80f).toInt().coerceIn(0, source.width - 1)
         val top = (source.height * 0.085f).toInt().coerceIn(0, source.height - 1)
-        val right = (source.width * 0.925f).toInt().coerceIn(left + 1, source.width)
+        val right = (source.width * 0.945f).toInt().coerceIn(left + 1, source.width)
         val bottom = (source.height * 0.16f).toInt().coerceIn(top + 1, source.height)
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
