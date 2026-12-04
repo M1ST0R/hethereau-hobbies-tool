@@ -1,23 +1,18 @@
 package com.m1stor.hhtmobile.capture
 
 /**
- * Retry pacing for intermittent customer availability in Owner Selection.
- *
- * The Android Accessibility service intentionally does not inspect another
- * app's accessibility tree. Income change is therefore the observable signal:
- * if a complete Hammer batch produces no confirmed increase, wait briefly and
- * retry later in case the next visitor has arrived.
+ * Back off briefly between Hammer batches when the game has not credited
+ * income yet. There is deliberately no retry ceiling: each batch is followed
+ * by one fresh OCR read, and the clicker continues until progress is confirmed
+ * or the user stops it.
  */
 object ClickerVisitorRetryPolicy {
-    const val MAX_NO_PROGRESS_RETRIES = 6
-
-    fun retryDelayMs(retry: Int): Long {
-        require(retry in 1..MAX_NO_PROGRESS_RETRIES) {
-            "retry must be between 1 and $MAX_NO_PROGRESS_RETRIES"
-        }
-        return when (retry) {
-            in 1..3 -> 1_500L
-            else -> 2_000L
+    fun retryDelayMs(retryAttempt: Int): Long {
+        require(retryAttempt >= 1) { "retryAttempt must be positive" }
+        return when (retryAttempt) {
+            1 -> 1_500L
+            in 2..3 -> 2_000L
+            else -> 3_000L
         }
     }
 }
