@@ -65,6 +65,7 @@ class OverlayService : Service() {
         const val CLICKER_MENU_MAX_WAIT_MS = 20_000L
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
         const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 4_000L
+        const val CLICKER_HAMMER_BATCH_SIZE = 5
     }
 
     private lateinit var wm: WindowManager
@@ -1123,7 +1124,7 @@ class OverlayService : Service() {
                 if (baseline.current >= baseline.maximum) {
                     completeChallengeAndClaimReward(baseline)
                 } else {
-                    startClickerHammer(precisionMode = baseline.current >= (baseline.maximum * 0.70f).toInt())
+                    startClickerHammer()
                 }
             }
 
@@ -1178,11 +1179,10 @@ class OverlayService : Service() {
                         "Доход увеличился: ${reading.current}/${reading.maximum}"
                     )
                 )
-                val precisionThreshold = (reading.maximum * 0.70f).toInt()
                 if (reading.current >= reading.maximum) {
                     completeChallengeAndClaimReward(reading)
                 } else {
-                    startClickerHammer(precisionMode = reading.current >= precisionThreshold)
+                    startClickerHammer()
                 }
             }
 
@@ -1247,9 +1247,6 @@ class OverlayService : Service() {
     }
 
     private fun startClickerHammer(
-        precisionMode: Boolean = clickerLastConfirmed?.let {
-            it.current >= (it.maximum * 0.70f).toInt()
-        } ?: false,
         retrySeries: Boolean = false
     ) {
         if (!clickerRunning) return
@@ -1260,20 +1257,20 @@ class OverlayService : Service() {
             finishClicker(false, t("Missing Hammer endpoint", "Не задана точка Hammer"))
             return
         }
-        // Keep a slightly slower Android cadence to reduce dropped game inputs.
-        // Every completed batch gets exactly one fresh income OCR verification.
-        // If the counter has not increased, schedule another batch with backoff.
-        // Keep one-hit/one-scan precision mode in the final 30%.
-        val batchSize = if (precisionMode) 1 else 5
+        // Keep a consistent five-hit batch throughout the challenge.
+        // This avoids the slow one-hit OCR loop near the target; a small
+        // overshoot is preferable to stretching the final part of the cycle.
+        // Every completed batch is followed by one fresh income OCR check.
+        val batchSize = CLICKER_HAMMER_BATCH_SIZE
         publishTapState(
             true,
-            when {
-                retrySeries -> t(
+            if (retrySeries) {
+                t(
                     "Repeating Hammer · $batchSize hits, then OCR",
                     "Повторяю Hammer · $batchSize удара, затем OCR"
                 )
-                precisionMode -> t("Precision mode · one Hammer hit, then OCR", "Точный режим · один удар Hammer, затем OCR")
-                else -> t("Hammer batch · $batchSize hits, then OCR", "Серия Hammer · $batchSize удара, затем OCR")
+            } else {
+                t("Hammer batch · $batchSize hits, then OCR", "Серия Hammer · $batchSize ударов, затем OCR")
             }
         )
         val started = TapAccessibilityService.runPoints(
