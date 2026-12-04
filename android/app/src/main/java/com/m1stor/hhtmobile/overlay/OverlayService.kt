@@ -1,6 +1,7 @@
 package com.m1stor.hhtmobile.overlay
 
 import android.app.Service
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -47,14 +48,15 @@ class OverlayService : Service() {
     }
 
     private companion object {
-        const val CLICKER_SCAN_RETRY_DELAY_MS = 500L
+        const val CLICKER_SCAN_RETRY_DELAY_MS = 350L
         const val CLICKER_SCAN_TIMEOUT_MS = 3_000L
         const val CLICKER_MIN_OCR_CONFIDENCE = 8
         const val CLICKER_INITIAL_READ_ATTEMPTS = 6
-        const val CLICKER_HIT_READ_ATTEMPTS = 12
+        const val CLICKER_HIT_READ_ATTEMPTS = 8
         const val CLICKER_MAX_SHOP_ATTEMPTS = 2
         const val CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES = 5
         const val CLICKER_FIRST_TAP_SETTLE_MS = 450L
+        const val CLICKER_POST_SHOP_LOAD_DELAY_MS = 1_500L
     }
 
     private lateinit var wm: WindowManager
@@ -84,6 +86,7 @@ class OverlayService : Service() {
     private var clickerShopAttempts = 0
     private var clickerNoProgressHammerRetries = 0
     private var clickerBaselineCandidate: CounterOcr.CounterValue? = null
+    private var clickerLowConfidenceCandidate: CounterOcr.CounterValue? = null
     private var clickerScreenWidth = 0
     private var clickerScreenHeight = 0
 
@@ -228,6 +231,10 @@ class OverlayService : Service() {
             LinearLayout.LayoutParams(0, dp(32), 1f)
         )
         header.addView(btn("⌄") { collapse() })
+        header.addView(btn("⏻") { exitApplication() }.apply {
+            background = shape(Color.rgb(150, 47, 63), dp(10))
+            setTextColor(Color.WHITE)
+        })
         card.addView(header)
 
         label(card, t("INCOME OCR", "РАСПОЗНАВАНИЕ ДОХОДА"), 10, "#6F879D", top = 9, bold = true)
@@ -774,6 +781,7 @@ class OverlayService : Service() {
         clickerShopAttempts = 0
         clickerNoProgressHammerRetries = 0
         clickerBaselineCandidate = null
+        clickerLowConfidenceCandidate = null
 
         tapShop()
     }
@@ -824,7 +832,13 @@ class OverlayService : Service() {
             restorePanelAfterTap(
                 t("Waiting for the income counter…", "Ожидаю появления счётчика дохода…")
             )
-            requestClickerIncomeScan()
+            clickerHandler.postDelayed({
+                if (clickerRunning && clickerGeneration == generation &&
+                    clickerState == ClickerState.CONFIRMING_INCOME
+                ) {
+                    requestClickerIncomeScan()
+                }
+            }, CLICKER_POST_SHOP_LOAD_DELAY_MS)
             }
         }, CLICKER_FIRST_TAP_SETTLE_MS)
     }
@@ -905,7 +919,7 @@ class OverlayService : Service() {
 
         when (clickerState) {
             ClickerState.CONFIRMING_INCOME -> {
-                if (reading == null || confidence < CLICKER_MIN_OCR_CONFIDENCE) {
+                if (reading == null) {
                     scheduleClickerScanRetry(
                         t(
                             "Income HUD not detected after Shop · scan ${clickerReadAttempts}/$CLICKER_INITIAL_READ_ATTEMPTS",
@@ -962,12 +976,31 @@ class OverlayService : Service() {
                     return
                 }
 
+                val corroboratedLowConfidence = if (confidence < CLICKER_MIN_OCR_CONFIDENCE) {
+                    ClickerIncomePolicy.reconcile(clickerLowConfidenceCandidate, reading)
+                } else {
+                    null
+                }
+                if (confidence < CLICKER_MIN_OCR_CONFIDENCE && corroboratedLowConfidence == null) {
+                    clickerLowConfidenceCandidate = reading
+                    scheduleClickerScanRetry(
+                        t(
+                            "Low-confidence reading · confirming ${reading.current}/${reading.maximum}",
+                            "Низкая уверенность OCR · подтверждаю ${reading.current}/${reading.maximum}"
+                        )
+                    )
+                    return
+                }
+
+                val acceptedReading = corroboratedLowConfidence ?: reading
+                clickerLowConfidenceCandidate = null
                 val previous = clickerLastConfirmed
                 if (!ClickerIncomePolicy.isProgress(
                         previous = previous,
-                        current = reading,
+                        current = acceptedReading,
                         confidence = confidence,
-                        minimumConfidence = CLICKER_MIN_OCR_CONFIDENCE
+                        minimumConfidence = CLICKER_MIN_OCR_CONFIDENCE,
+                        lowConfidenceConfirmed = corroboratedLowConfidence != null
                     )
                 ) {
                     val reason = when {
@@ -981,22 +1014,22 @@ class OverlayService : Service() {
                     return
                 }
 
-                clickerLastConfirmed = reading
+                clickerLastConfirmed = acceptedReading
                 clickerReadAttempts = 0
                 clickerNoProgressHammerRetries = 0
                 publishTapState(
                     true,
                     t(
-                        "Income increased: ${reading.current}/${reading.maximum}",
-                        "Доход увеличился: ${reading.current}/${reading.maximum}"
+                        "Income increased: ${acceptedReading.current}/${acceptedReading.maximum}",
+                        "Доход увеличился: ${acceptedReading.current}/${acceptedReading.maximum}"
                     )
                 )
-                if (reading.current >= reading.maximum) {
+                if (acceptedReading.current >= acceptedReading.maximum) {
                     finishClicker(
                         true,
                         t(
-                            "Income target reached: ${reading.current}/${reading.maximum}. Exit and Claim are still manual.",
-                            "Цель по доходу достигнута: ${reading.current}/${reading.maximum}. Выход и получение награды пока вручную."
+                            "Income target reached: ${acceptedReading.current}/${acceptedReading.maximum}. Exit and Claim are still manual.",
+                            "Цель по доходу достигнута: ${acceptedReading.current}/${acceptedReading.maximum}. Выход и получение награды пока вручную."
                         )
                     )
                 } else {
@@ -1103,6 +1136,8 @@ class OverlayService : Service() {
         clickerScanTimeout = null
         clickerLastConfirmed = null
         clickerBaselineCandidate = null
+        clickerLowConfidenceCandidate = null
+        clickerNoProgressHammerRetries = 0
         prefs.edit().putBoolean("clicker_last_result_success", success).apply()
         TapAccessibilityService.stopPoints()
         publishTapState(false, message)
@@ -1506,6 +1541,33 @@ class OverlayService : Service() {
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = radius.toFloat()
+    }
+
+    private fun exitApplication() {
+        // Full HHT exit: stop input/capture, remove every HHT window and close
+        // the dashboard task. Collapse remains a separate, non-destructive action.
+        if (clickerRunning) {
+            finishClicker(false, t("HHT closed", "HHT закрыт"), restorePanel = false)
+        } else {
+            TapAccessibilityService.stopPoints()
+        }
+        prefs.edit()
+            .putBoolean("assistant_enabled", false)
+            .putBoolean("capture_active", false)
+            .apply()
+        sendCapture(AppActions.ACTION_STOP_CAPTURE)
+        stopService(Intent(this, ScreenCaptureService::class.java))
+        tapDebugMarkerView?.let { try { wm.removeView(it) } catch (_: Exception) { } }
+        tapDebugMarkerView = null
+        finishPointEditorIfOpen()
+        view?.let { try { wm.removeView(it) } catch (_: Exception) { } }
+        view = null
+        stopSelf()
+
+        runCatching {
+            val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+            manager.appTasks.forEach { task -> task.finishAndRemoveTask() }
+        }
     }
 
     private fun quitAssistant() {
