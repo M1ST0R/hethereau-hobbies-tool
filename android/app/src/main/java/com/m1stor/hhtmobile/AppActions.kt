@@ -5,6 +5,7 @@ object AppActions {
     const val ACTION_OCR_RESULT = "com.m1stor.hhtmobile.OCR_RESULT"
     const val ACTION_ENERGY_RESULT = "com.m1stor.hhtmobile.ENERGY_RESULT"
     const val ACTION_SCAN_INCOME_NOW = "com.m1stor.hhtmobile.SCAN_INCOME_NOW"
+    const val ACTION_SCAN_ENERGY_NOW = "com.m1stor.hhtmobile.SCAN_ENERGY_NOW"
     const val ACTION_STOP_CAPTURE = "com.m1stor.hhtmobile.STOP_CAPTURE"
     const val ACTION_QUIT_OVERLAY = "com.m1stor.hhtmobile.QUIT_OVERLAY"
     const val ACTION_CAPTURE_STATE = "com.m1stor.hhtmobile.CAPTURE_STATE"
