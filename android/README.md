@@ -8,7 +8,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
 - **Version:** `0.1.8-prototype` (`versionCode = 9`; debug version name has the `-debug` suffix)
-- **CI:** latest 0.1.8 build is running; record its result after validation
+- **Latest CI:** run [#364](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/runs/47384516236) passed for version 0.1.8
 - **Physical-device validation:** the user confirmed one complete Shop → Hammer → Exit → Claim cycle on 2026-12-04
 - **Capture mode:** use the NTE game as an **app/window**, not the entire display
 - **Idle OCR:** one scan every 7 seconds; clicker requests immediate income-only or energy-only scans
