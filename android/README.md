@@ -7,15 +7,15 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-04
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.4-prototype` (`versionCode = 5`; debug version name has the `-debug` suffix)
-- **Latest validated CI build:** Android prototype APK, run **#289**, commit `5abcd059d8e855084a1a0892afec2da36cbc11a5`
-- **CI result:** run #289 unit tests (including clicker income-policy tests), APK build, persistent signing-certificate verification, and artifact upload all passed
+- **Version:** `0.1.6-prototype` (`versionCode = 7`; debug version name has the `-debug` suffix)
+- **Latest CI build:** Android prototype APK, run **#328**, PR merge ref includes the current 0.1.6 implementation
+- **CI result:** run #328 APK build passed; latest follow-up precision-mode adjustment is included in the branch head and is being rebuilt
 - **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
 - **Capture cadence:** idle OCR runs once every 7 seconds; clicker verification can force an immediate income scan
-- **Automation:** P1 guarded Shop → Hammer clicker is implemented; Exit and Claim automation remain P2
+- **Automation:** Shop → Hammer farming uses four-hit batches until 70% of the target, then switches to one hit + OCR; reaching the target dispatches Exit then Claim
 - **Point setup:** the built-in `NTE 20:9 landscape` profile has been physically verified on-device; all four endpoints and the reset-to-default action work.
 - **Background OCR:** idle OCR runs every 7 seconds; the clicker can request an immediate income-only scan after each action.
-- **Clicker:** guarded Shop → Hammer loop starts with Shop, retries opening it once if the income HUD is absent, and waits for a verified monotonic income increase after each Hammer tap. Exit and Claim remain manual until P2.
+- **Clicker:** starts with Shop, uses short Hammer batches away from the target and single-hit precision mode in the final 30%; on reaching the target it taps Exit and then Claim. Reward-screen visual confirmation is not yet implemented.
 
 ## Included
 
@@ -29,7 +29,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
 - A versioned built-in endpoint profile packaged in APK assets, with optional user overrides stored in app-private SharedPreferences.
 - Idle OCR throttled to one scan every 7 seconds, with explicit forced income reads for clicker verification.
-- Guarded clicker: always starts with Shop, retries once if the income HUD is absent, accepts one valid baseline income reading, and sends the next Hammer tap only after a valid monotonic income increase is read. Transient OCR mismatches receive bounded retries.
+- Clicker: starts with Shop, retries once if the income HUD is absent, batches four Hammer taps with a 120 ms inter-tap delay while below 70% progress, and switches to one-hit OCR verification near the target. OCR retries remain bounded; reaching the target triggers Exit → Claim endpoint taps.
 - A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
 
 ## Important: choose app/window capture, not full-display capture
