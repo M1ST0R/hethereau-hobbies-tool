@@ -5,20 +5,16 @@ import org.junit.Test
 
 class ClickerVisitorRetryPolicyTest {
     @Test
-    fun retriesSeveralTimesForTemporaryVisitorAbsence() {
-        assertEquals(6, ClickerVisitorRetryPolicy.MAX_NO_PROGRESS_RETRIES)
-    }
-
-    @Test
-    fun graduallyIncreasesWaitBetweenRetries() {
+    fun backsOffForRepeatedNoProgressBatchesWithoutALimit() {
         assertEquals(1_500L, ClickerVisitorRetryPolicy.retryDelayMs(1))
-        assertEquals(1_500L, ClickerVisitorRetryPolicy.retryDelayMs(3))
-        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(4))
-        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(6))
+        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(2))
+        assertEquals(2_000L, ClickerVisitorRetryPolicy.retryDelayMs(3))
+        assertEquals(3_000L, ClickerVisitorRetryPolicy.retryDelayMs(4))
+        assertEquals(3_000L, ClickerVisitorRetryPolicy.retryDelayMs(100))
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsRetryNumbersOutsideConfiguredWindow() {
-        ClickerVisitorRetryPolicy.retryDelayMs(7)
+    fun rejectsNonPositiveRetryNumbers() {
+        ClickerVisitorRetryPolicy.retryDelayMs(0)
     }
 }
