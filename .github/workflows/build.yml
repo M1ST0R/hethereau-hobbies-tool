@@ -292,7 +292,6 @@ jobs:
       - name: Require production signing key for a release
         if: ${{ steps.android_version.outputs.channel == 'release' }}
         env:
-          HHT_ANDROID_RELEASE_KEYSTORE_PATH: ${{ env.HHT_ANDROID_RELEASE_KEYSTORE_PATH }}
           HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           HHT_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.HHT_ANDROID_RELEASE_KEY_ALIAS }}
           HHT_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEY_PASSWORD }}
@@ -327,7 +326,6 @@ jobs:
         if: ${{ steps.android_version.outputs.channel == 'release' }}
         working-directory: android
         env:
-          HHT_ANDROID_RELEASE_KEYSTORE_PATH: ${{ env.HHT_ANDROID_RELEASE_KEYSTORE_PATH }}
           HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           HHT_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.HHT_ANDROID_RELEASE_KEY_ALIAS }}
         run: |
