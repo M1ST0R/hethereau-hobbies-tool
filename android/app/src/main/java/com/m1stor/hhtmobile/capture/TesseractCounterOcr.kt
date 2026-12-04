@@ -26,7 +26,6 @@ internal class TesseractCounterOcr(context: Context) : AutoCloseable {
         check(!closed) { "Tesseract OCR is closed" }
         check(!bitmap.isRecycled) { "OCR bitmap is recycled" }
 
-        stopRequested = false
         val engine = api ?: initialize()
         if (stopRequested) throw InterruptedException("Tesseract recognition cancelled before image setup")
         engine.setImage(bitmap)
@@ -111,6 +110,14 @@ internal class TesseractCounterOcr(context: Context) : AutoCloseable {
         }
 
         return root
+    }
+
+    /**
+     * Clears a previous operation's cancellation flag. Call exactly once at
+     * the start of each OCR frame, before scheduling its watchdog.
+     */
+    fun beginOperation() {
+        stopRequested = false
     }
 
     /**
