@@ -112,6 +112,15 @@ class AutomationEngineWorkerTests(unittest.TestCase):
         self.assertIs(engine._capture_client_image(ensure_focus=True), frame)
         self.assertEqual(calls, [True])
 
+    def test_unsupported_client_geometry_stops_before_any_input(self):
+        engine, _, input_events = self._new_engine()
+        engine._client_geometry = lambda: (101, 0, 0, 1600, 1000)
+
+        engine._worker()
+
+        self.assertEqual(engine.current_status, "НЕПОДДЕРЖИВАЕМАЯ ГЕОМЕТРИЯ")
+        self.assertEqual(input_events, [])
+
     def test_normal_worker_cycle_stops_after_confirmed_overshoot(self):
         engine, _, input_events = self._new_engine()
         energy_reads = 0
