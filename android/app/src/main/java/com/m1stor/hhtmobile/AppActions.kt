@@ -1,0 +1,28 @@
+package com.m1stor.hhtmobile
+
+object AppActions {
+    const val ACTION_START_CAPTURE = "com.m1stor.hhtmobile.START_CAPTURE"
+    const val ACTION_OCR_RESULT = "com.m1stor.hhtmobile.OCR_RESULT"
+    const val ACTION_ENERGY_RESULT = "com.m1stor.hhtmobile.ENERGY_RESULT"
+    const val ACTION_SCAN_INCOME_NOW = "com.m1stor.hhtmobile.SCAN_INCOME_NOW"
+    const val ACTION_SCAN_ENERGY_NOW = "com.m1stor.hhtmobile.SCAN_ENERGY_NOW"
+    const val ACTION_STOP_CAPTURE = "com.m1stor.hhtmobile.STOP_CAPTURE"
+    const val ACTION_QUIT_OVERLAY = "com.m1stor.hhtmobile.QUIT_OVERLAY"
+    const val ACTION_CAPTURE_STATE = "com.m1stor.hhtmobile.CAPTURE_STATE"
+    const val ACTION_TAP_SEQUENCE_STATE = "com.m1stor.hhtmobile.TAP_SEQUENCE_STATE"
+    const val ACTION_TAP_DEBUG_POSITION = "com.m1stor.hhtmobile.TAP_DEBUG_POSITION"
+    const val EXTRA_TAP_DEBUG_X = "tap_debug_x"
+    const val EXTRA_TAP_DEBUG_Y = "tap_debug_y"
+    const val EXTRA_RESULT_CODE = "projection_result_code"
+    const val EXTRA_RESULT_DATA = "projection_result_data"
+    const val EXTRA_OCR_TEXT = "ocr_text"
+    const val EXTRA_ENERGY_TEXT = "energy_text"
+    const val EXTRA_ENERGY_CONFIRMED = "energy_confirmed"
+    const val EXTRA_ENERGY_IN_EVENT_MENU = "energy_in_event_menu"
+    const val EXTRA_INCOME_VALID = "income_valid"
+    const val EXTRA_INCOME_CURRENT = "income_current"
+    const val EXTRA_INCOME_MAXIMUM = "income_maximum"
+    const val EXTRA_INCOME_CONFIDENCE = "income_confidence"
+    const val EXTRA_TAP_RUNNING = "tap_running"
+    const val EXTRA_TAP_STATUS = "tap_status"
+}

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "id": "nte-owner-selection-landscape-20-9-v1",
+      "name": "NTE 20:9 landscape",
+      "profileVersion": 1,
+      "coordinateSpace": "full-display",
+      "sourceFrame": {
+        "width": 2244,
+        "height": 1008,
+        "capturedAt": "2026-12-03"
+      },
+      "match": {
+        "orientation": "landscape",
+        "aspectRatio": 2.2261905,
+        "aspectTolerance": 0.01
+      },
+      "points": [
+        {
+          "endpoint": "shop",
+          "x": 0.899287,
+          "y": 0.968254,
+          "source": "event-menu-open-shop-button"
+        },
+        {
+          "endpoint": "hammer",
+          "x": 0.111408,
+          "y": 0.349206,
+          "source": "gameplay-hammer-control"
+        },
+        {
+          "endpoint": "exit",
+          "x": 0.088681,
+          "y": 0.053571,
+          "source": "gameplay-top-left-exit-icon"
+        },
+        {
+          "endpoint": "claim",
+          "x": 0.590463,
+          "y": 0.803571,
+          "source": "reward-screen-claim-button"
+        }
+      ]
+    }
+  ]
+}

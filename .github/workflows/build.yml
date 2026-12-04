@@ -206,10 +206,163 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  android:
+    name: Build Android dev and stable APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Resolve Android version
+        id: android_version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          CHANNEL="dev"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            CHANNEL="release"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$RELEASE_VERSION" ]]; then
+            VERSION="$RELEASE_VERSION"
+            CHANNEL="release"
+          else
+            VERSION="1.0.0-dev.${GITHUB_RUN_NUMBER}+${GITHUB_SHA:0:7}"
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid Android version: $VERSION" >&2
+            exit 1
+          fi
+
+          BASE_VERSION="${VERSION%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VERSION"
+          if [[ "$CHANNEL" == "release" ]]; then
+            VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          else
+            VERSION_CODE=$((100000000 + GITHUB_RUN_NUMBER))
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "Android version: $VERSION ($CHANNEL, code $VERSION_CODE)"
+
+      - name: Prepare development update key
+        env:
+          HHT_DEBUG_KEYSTORE_BASE64: ${{ secrets.HHT_DEBUG_KEYSTORE_BASE64 }}
+          HHT_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.HHT_DEBUG_KEYSTORE_PASSWORD }}
+          HHT_DEBUG_KEY_ALIAS: ${{ secrets.HHT_DEBUG_KEY_ALIAS }}
+          HHT_DEBUG_KEY_PASSWORD: ${{ secrets.HHT_DEBUG_KEY_PASSWORD }}
+        if: ${{ env.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "$HHT_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hht-debug-update.keystore"
+          echo "HHT_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/hht-debug-update.keystore" >> "$GITHUB_ENV"
+
+      - name: Prepare stable release signing key
+        env:
+          HHT_ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          HHT_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.HHT_ANDROID_RELEASE_KEY_ALIAS }}
+          HHT_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEY_PASSWORD }}
+        if: ${{ env.HHT_ANDROID_RELEASE_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "$HHT_ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hht-android-release.keystore"
+          echo "HHT_ANDROID_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/hht-android-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Require production signing key for a release
+        if: ${{ steps.android_version.outputs.channel == 'release' }}
+        env:
+          HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          HHT_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.HHT_ANDROID_RELEASE_KEY_ALIAS }}
+          HHT_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HHT_ANDROID_RELEASE_KEYSTORE_PATH" || -z "$HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD" || -z "$HHT_ANDROID_RELEASE_KEY_ALIAS" || -z "$HHT_ANDROID_RELEASE_KEY_PASSWORD" ]]; then
+            echo "Android release signing is not configured. Add HHT_ANDROID_RELEASE_KEYSTORE_BASE64, HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD, HHT_ANDROID_RELEASE_KEY_ALIAS and HHT_ANDROID_RELEASE_KEY_PASSWORD to repository Actions secrets." >&2
+            exit 1
+          fi
+
+      - name: Download and verify Tesseract OCR model
+        run: bash android/scripts/download_tesseract_model.sh
+
+      - name: Test and assemble Android variants
+        working-directory: android
+        env:
+          HHT_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.HHT_DEBUG_KEYSTORE_PASSWORD }}
+          HHT_DEBUG_KEY_ALIAS: ${{ secrets.HHT_DEBUG_KEY_ALIAS }}
+          HHT_DEBUG_KEY_PASSWORD: ${{ secrets.HHT_DEBUG_KEY_PASSWORD }}
+          HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          HHT_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.HHT_ANDROID_RELEASE_KEY_ALIAS }}
+          HHT_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          gradle --no-daemon \
+            -PhhtVersionName="${{ steps.android_version.outputs.version }}" \
+            -PhhtVersionCode="${{ steps.android_version.outputs.version_code }}" \
+            :app:testDevDebugUnitTest \
+            :app:assembleDevDebug \
+            :app:assembleStableRelease
+
+      - name: Verify stable release APK signature
+        if: ${{ steps.android_version.outputs.channel == 'release' }}
+        working-directory: android
+        env:
+          HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          HHT_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.HHT_ANDROID_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/stable/release/app-stable-release.apk
+          keytool -exportcert -alias "$HHT_ANDROID_RELEASE_KEY_ALIAS" -keystore "$HHT_ANDROID_RELEASE_KEYSTORE_PATH" -storepass "$HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD" > "$RUNNER_TEMP/expected-cert.der"
+          EXPECTED=$(sha256sum "$RUNNER_TEMP/expected-cert.der" | awk '{print tolower($1)}')
+          ACTUAL=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{gsub(":", "", $2); print tolower($2)}')
+          if [[ -z "$ACTUAL" || "$EXPECTED" != "$ACTUAL" ]]; then
+            echo "Stable APK is not signed with the configured production certificate." >&2
+            exit 1
+          fi
+          echo "Verified stable Android APK certificate: $ACTUAL"
+          mkdir -p release
+          cp "$APK" "release/Hethereau-HHT-Android-${{ steps.android_version.outputs.version }}.apk"
+
+      - name: Upload Android development APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HHT-dev-android-${{ steps.android_version.outputs.version }}
+          path: android/app/build/outputs/apk/dev/debug/app-dev-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload stable Android release APK
+        if: ${{ steps.android_version.outputs.channel == 'release' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HHT-release-android-${{ steps.android_version.outputs.version }}
+          path: android/release/Hethereau-HHT-Android-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     name: Validate packages and publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     steps:
       - name: Check out release source
