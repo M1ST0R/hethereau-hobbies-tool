@@ -208,7 +208,7 @@ HHT uses a simple SemVer-based two-channel workflow.
    - `0.4.0-beta.1` for a prerelease.
 4. Click **Run workflow**.
 
-HHT builds Windows and Linux packages, creates the matching Git tag (`v0.3.0`), and publishes a GitHub Release with the generated files. The tag is created only after both platform builds succeed.
+HHT builds the three desktop packages (Windows EXE, Debian/Ubuntu DEB, and portable Linux TAR.GZ), verifies that all three exist, creates a `SHA256SUMS.txt` file, prepares curated release notes, and publishes them together in GitHub Releases. A version-specific file in `docs/releases/vVERSION.md` is used when present; otherwise the shared `docs/releases/TEMPLATE.md` is used. The version tag is published only after both platform builds and the package validation succeed.
 
 Leave **Release version** empty to create a DEV build only. No Git tag or Release is created.
 
