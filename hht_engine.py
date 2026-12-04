@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -415,7 +416,11 @@ class AutomationEngine:
             with open(self._config_path(), "r", encoding="utf-8") as config_file:
                 value = json.load(config_file)
                 return value if isinstance(value, dict) else {}
-        except Exception:
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not read app preferences (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
             return {}
 
     def _load_language(self) -> str:
@@ -740,8 +745,11 @@ class AutomationEngine:
                         return True
                     title = win32gui.GetWindowText(hwnd)
                     matches.append((hwnd, pid, width * height, title, width, height))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logging.getLogger(__name__).debug(
+                        "Skipping an inaccessible Windows window (%s): %s",
+                        type(exc).__name__, exc, exc_info=True,
+                    )
                 return True
 
             try:
@@ -788,15 +796,21 @@ class AutomationEngine:
                             process_names = {process.name().lower()}
                             try:
                                 process_names.add(os.path.basename(process.exe()).lower())
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logging.getLogger(__name__).debug(
+                                    "Could not read process executable path (%s): %s",
+                                    type(exc).__name__, exc, exc_info=True,
+                                )
                             try:
                                 process_names.update(
                                     os.path.basename(arg).lower()
                                     for arg in process.cmdline() if arg
                                 )
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logging.getLogger(__name__).debug(
+                                    "Could not read process command line (%s): %s",
+                                    type(exc).__name__, exc, exc_info=True,
+                                )
                             if wanted not in process_names:
                                 continue
                         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
@@ -819,7 +833,11 @@ class AutomationEngine:
                             int(window.id), pid, width * height, title,
                             width, height, int(coords.x), int(coords.y)
                         ))
-                    except Exception:
+                    except Exception as exc:
+                        logging.getLogger(__name__).debug(
+                            "Skipping X11 window %s after inspection failed (%s): %s",
+                            window.id, type(exc).__name__, exc, exc_info=True,
+                        )
                         continue
 
                 active_prop = root.get_full_property(active_atom, X.AnyPropertyType)
@@ -833,8 +851,12 @@ class AutomationEngine:
                 if dpy is not None:
                     try:
                         dpy.close()
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        # Display.close is best-effort cleanup after the scan.
+                        logging.getLogger(__name__).debug(
+                            "Could not close X11 display (%s): %s",
+                            type(exc).__name__, exc, exc_info=True,
+                        )
         else:
             self.game_hwnd = None
             self.set_window_status("Платформа не поддерживается", False)
@@ -868,14 +890,22 @@ class AutomationEngine:
             dpy = xdisplay.Display()
             window = dpy.create_resource_object("window", int(hwnd))
             return window.get_attributes().map_state == X.IsViewable
-        except Exception:
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not verify X11 window %s (%s): %s",
+                hwnd, type(exc).__name__, exc, exc_info=True,
+            )
             return False
         finally:
             if dpy is not None:
                 try:
                     dpy.close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    # Display.close is best-effort cleanup after the query.
+                    logging.getLogger(__name__).debug(
+                        "Could not close X11 display (%s): %s",
+                        type(exc).__name__, exc, exc_info=True,
+                    )
 
     def _get_game_hwnd(self):
         if self.game_hwnd:
@@ -914,7 +944,11 @@ class AutomationEngine:
             foreground = win32gui.GetForegroundWindow()
             try:
                 foreground_root = win32gui.GetAncestor(foreground, win32con.GA_ROOT)
-            except Exception:
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Could not resolve foreground root window (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
                 foreground_root = foreground
             if foreground_root == hwnd and not win32gui.IsIconic(hwnd):
                 return hwnd
@@ -923,13 +957,20 @@ class AutomationEngine:
             try:
                 win32gui.SetForegroundWindow(hwnd)
                 win32gui.BringWindowToTop(hwnd)
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Windows focus request raised (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
             self._sleep(0.20)
             foreground = win32gui.GetForegroundWindow()
             try:
                 foreground_root = win32gui.GetAncestor(foreground, win32con.GA_ROOT)
-            except Exception:
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Could not verify foreground root window (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
                 foreground_root = foreground
             if foreground_root != hwnd:
                 raise RuntimeError("Не удалось активировать HTGame.exe. Переключись в окно игры и повтори.")
@@ -949,15 +990,22 @@ class AutomationEngine:
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     check=False, timeout=2,
                 )
-            except (FileNotFoundError, subprocess.TimeoutExpired):
-                pass
+            except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+                # wmctrl is optional; the Xlib focus request below is still attempted.
+                logging.getLogger(__name__).debug(
+                    "wmctrl focus helper unavailable or timed out (%s): %s",
+                    type(exc).__name__, exc,
+                )
             try:
                 window = dpy.create_resource_object("window", int(hwnd))
                 window.configure(stack_mode=X.Above)
                 window.set_input_focus(X.RevertToParent, X.CurrentTime)
                 dpy.sync()
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "X11 focus request failed (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
             self._sleep(0.25)
             active = root.get_full_property(active_atom, X.AnyPropertyType)
             active_id = int(active.value[0]) if active is not None and len(active.value) else None
@@ -1027,7 +1075,11 @@ class AutomationEngine:
             crop.save(debug_path)
             self.last_ocr_debug_path = debug_path
             self.last_ocr_debug_paths[debug_name] = debug_path
-        except Exception:
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not save OCR debug crop (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
             debug_dir = ""
             self.last_ocr_debug_path = ""
 
@@ -1045,7 +1097,11 @@ class AutomationEngine:
                 context_path = os.path.join(debug_dir, "debug_income_context.png")
                 client_image.crop(context_bounds).save(context_path)
                 self.last_ocr_debug_paths["income_context"] = context_path
-            except Exception:
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Could not save income context image (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
                 self.last_ocr_debug_paths.pop("income_context", None)
 
         if debug_name == "income":
@@ -1059,8 +1115,11 @@ class AutomationEngine:
             if debug_dir:
                 gray.save(os.path.join(debug_dir, f"debug_{debug_name}_gray.png"))
                 threshold.save(os.path.join(debug_dir, f"debug_{debug_name}_threshold.png"))
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not save OCR preprocessing diagnostics (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
 
         # PSM 6/7/8/11 cover a compact ratio, a single line and sparse text.
         # A reversed binary pass also helps when the game uses dark digits on
@@ -1214,8 +1273,11 @@ class AutomationEngine:
         try:
             yellow_mask.save(os.path.join(debug_dir, "debug_income_current_mask.png"))
             relaxed_mask.save(os.path.join(debug_dir, "debug_income_current_relaxed.png"))
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not save income masks (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
 
         # The target is static during the challenge; confirm it from the right
         # side of the counter once, then reuse it for the paired screenshot.
@@ -1281,8 +1343,11 @@ class AutomationEngine:
                 relaxed_mask.save(
                     os.path.join(debug_dir, "debug_income_current_relaxed.png")
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Could not save income fallback diagnostics (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
 
             current_candidates.extend(
                 read_digits(numerator_binary, "gray-fallback", scales=(4,), psms=(7, 8))
@@ -1782,8 +1847,12 @@ class AutomationEngine:
                     screen_left + max(8, width - 24),
                     screen_top + max(8, height - 24),
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                # Pointer relocation is optional; reward verification still compares the captured button.
+                logging.getLogger(__name__).debug(
+                    "Could not move the cursor away from the reward button (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
 
             self._sleep(0.85)
             try:
@@ -1803,8 +1872,11 @@ class AutomationEngine:
                 ImageChops.difference(before.crop(region), after.crop(region)).save(
                     os.path.join(debug_dir, "debug_reward_diff.png")
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Could not save reward-image difference (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
 
             if last_ratio >= 0.05:
                 self.log(

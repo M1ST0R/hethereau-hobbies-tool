@@ -21,6 +21,7 @@ def main() -> int:
                 "M1ST0R.HethereauHobbiesTool"
             )
         except Exception:
+            # The AppUserModelID is cosmetic; startup does not depend on it.
             pass
 
     if not ensure_windows_admin():

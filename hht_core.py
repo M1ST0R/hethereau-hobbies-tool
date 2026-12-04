@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import os
 import shutil
 import subprocess
@@ -55,8 +56,12 @@ def ensure_windows_admin() -> bool:
     try:
         if ctypes.windll.shell32.IsUserAnAdmin():
             return True
-    except Exception:
-        pass
+    except Exception as exc:
+        # Failure to query the token only means the normal UAC relaunch path is attempted.
+        logging.getLogger(__name__).debug(
+            "Could not query Windows administrator status (%s): %s",
+            type(exc).__name__, exc, exc_info=True,
+        )
 
     if getattr(sys, "frozen", False):
         executable = sys.executable
