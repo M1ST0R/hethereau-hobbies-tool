@@ -73,6 +73,18 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 - **UI font:** Montserrat Variable is bundled locally for consistent rendering on Windows and Linux. It is distributed under the SIL Open Font License 1.1; see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 - **Windows elevation** — the Windows build requests Administrator privileges through UAC so HHT can send input to an elevated game process.
 
+## Android companion prototype
+
+The Android companion is an **experimental prototype** maintained separately under `android/`. It does not replace or modify the Windows/Linux desktop app.
+
+- Current prototype: **0.1.5** (`versionCode 6`).
+- The clicker starts from the NTE Owner Selection event menu, taps Shop, then waits for the game's transition and an additional 1.5-second loading buffer before reading income.
+- Income OCR uses paired baseline readings, a contrast pass only when the normal pass is uncertain, and a yellow-numerator / white-target fallback when the full ratio cannot be read. Plausible income overshoot is accepted so the clicker can stop when current income reaches or passes the target.
+- Repeated hammer input is guarded by fresh OCR reads. Low-confidence values are accepted only after a second nearby reading confirms them.
+- Exit and Claim game actions remain manual. The floating panel's power button closes the HHT overlay, stops screen capture and removes the dashboard task. Android's Accessibility permission remains enabled but idle.
+
+Download the debug APK from a successful run of **[Android prototype APK](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/workflows/android-prototype.yml)**. The APK is sideloaded and is not Play Store-distributed. Play Protect may scan sideloaded apps, especially at installation or when a new build is installed; keep app scanning enabled. The debug builds use a persistent development signing key so updates can be installed over the previous debug build.
+
 ## Downloads
 
 Get the latest published version from **[GitHub Releases](https://github.com/M1ST0R/hethereau-hobbies-tool/releases)**.
