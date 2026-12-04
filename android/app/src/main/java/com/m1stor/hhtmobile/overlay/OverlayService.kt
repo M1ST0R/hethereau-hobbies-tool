@@ -1499,7 +1499,7 @@ class OverlayService : Service() {
                 canvas.drawLine(cx - dp(22), cy, cx + dp(22), cy, paint)
                 canvas.drawLine(cx, cy - dp(22), cx, cy + dp(22), paint)
 
-                paint.strokeWidth = dp(2.5f).toFloat()
+                paint.strokeWidth = dp(2).toFloat() + 0.5f
                 paint.color = Color.rgb(28, 166, 164)
                 canvas.drawCircle(cx, cy, dp(17).toFloat(), paint)
                 canvas.drawLine(cx - dp(22), cy, cx + dp(22), cy, paint)
