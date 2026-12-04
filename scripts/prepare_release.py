@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the three desktop release packages and prepare curated release notes."""
+"""Validate all desktop and Android release packages and prepare release notes."""
 
 from __future__ import annotations
 
@@ -25,11 +25,12 @@ def deb_version(version: str) -> str:
     return version.replace("-", "~", 1)
 
 
-def expected_assets(version: str) -> tuple[str, str, str]:
+def expected_assets(version: str) -> tuple[str, str, str, str]:
     return (
         f"Hethereau-HHT-Windows-x64-{version}.exe",
         f"hethereau-hobbies-tool_{deb_version(version)}_amd64.deb",
         f"Hethereau-HHT-Linux-x86_64-{version}.tar.gz",
+        f"Hethereau-HHT-Android-{version}.apk",
     )
 
 
@@ -78,6 +79,7 @@ def prepare_release(
         "{{WINDOWS_ASSET}}": names[0],
         "{{DEB_ASSET}}": names[1],
         "{{LINUX_ASSET}}": names[2],
+        "{{ANDROID_ASSET}}": names[3],
     }
     for placeholder, value in substitutions.items():
         notes = notes.replace(placeholder, value)
