@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 class TapAccessibilityService : AccessibilityService() {
     companion object {
         private const val SHOP_TRANSITION_DELAY_MS = 3_000L
-        private const val HAMMER_ANIMATION_DELAY_MS = 60L
+        private const val HAMMER_ANIMATION_DELAY_MS = 120L
         private const val EXIT_TRANSITION_DELAY_MS = 2_200L
         private const val CLAIM_SETTLE_DELAY_MS = 800L
         private const val MAX_ASPECT_DELTA = 0.12f
