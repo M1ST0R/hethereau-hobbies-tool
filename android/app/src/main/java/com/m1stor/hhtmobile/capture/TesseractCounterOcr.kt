@@ -28,7 +28,9 @@ internal class TesseractCounterOcr(context: Context) : AutoCloseable {
 
         stopRequested = false
         val engine = api ?: initialize()
+        if (stopRequested) throw InterruptedException("Tesseract recognition cancelled before image setup")
         engine.setImage(bitmap)
+        if (stopRequested) throw InterruptedException("Tesseract recognition cancelled before recognition")
 
         // getUTF8Text() alone is a blocking native call that TessBaseAPI.stop()
         // cannot interrupt. Prime recognition through interruptible hOCR first;
