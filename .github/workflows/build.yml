@@ -107,7 +107,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
-          python -m py_compile hethereau_hobbies_tool.py hht_build_info.py hht_ocr.py hht_hotkeys.py hht_qt_backend.py hht_qt_main.py tests/test_ocr_ratio.py tests/test_hotkeys.py scripts/check_qml.py
+          python -m py_compile hethereau_hobbies_tool.py hht_build_info.py hht_ocr.py hht_hotkeys.py hht_qt_backend.py hht_qt_main.py tests/test_ocr_ratio.py tests/test_hotkeys.py tests/test_prepare_release.py scripts/check_qml.py scripts/prepare_release.py
           python -m unittest discover -s tests -v
           python scripts/check_material_symbols.py
           python scripts/check_qml.py
@@ -207,26 +207,13 @@ jobs:
           retention-days: 14
 
   release:
-    name: Publish GitHub Release
+    name: Validate packages and publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository for release notes
+      - name: Check out release source
         uses: actions/checkout@v4
-
-      - name: Prepare curated release notes
-        shell: bash
-        env:
-          RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
-        run: |
-          VERSION="${RELEASE_VERSION#v}"
-          NOTES_SOURCE="docs/releases/v${VERSION}.md"
-          if [[ -f "$NOTES_SOURCE" ]]; then
-            cp "$NOTES_SOURCE" release-notes.md
-          else
-            : > release-notes.md
-          fi
 
       - name: Download all release packages
         uses: actions/download-artifact@v4
@@ -235,7 +222,19 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Publish release
+      - name: Validate all packages, create SHA-256 checksums and prepare release notes
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_VERSION#v}"
+          python scripts/prepare_release.py --version "$VERSION" --assets-dir release-assets
+          echo "Release package set:"
+          find release-assets -maxdepth 1 -type f -printf '%f (%s bytes)\\n' | sort
+          echo "Release notes prepared from docs/releases/v${VERSION}.md or the shared template."
+
+      - name: Publish versioned release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.release_version) || github.ref_name }}
