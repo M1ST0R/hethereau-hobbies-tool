@@ -50,7 +50,7 @@
 |---|---|
 | **Current module** | Owner's Selection |
 | **Game process** | `HTGame.exe` |
-| **Platforms** | Windows 10/11 x64 · Linux x86_64 (X11) |
+| **Platforms** | Windows 10/11 x64 · Linux x86_64 (X11) · Android 8.0+ |
 | **Interface** | English · Русский |
 | **Themes** | Light · Dark |
 | **Automation** | OCR + window-bound input |
@@ -86,8 +86,13 @@ Get the latest published version from **[GitHub Releases](https://github.com/M1S
 | **Windows 10/11 x64** | `Hethereau-HHT-Windows-x64-VERSION.exe` | Portable single-file app; Tesseract OCR is bundled |
 | **Debian / Ubuntu x86_64** | `hethereau-hobbies-tool_VERSION_amd64.deb` | Installable package for X11 |
 | **Linux x86_64** | `Hethereau-HHT-Linux-x86_64-VERSION.tar.gz` | Portable PyInstaller folder; install Tesseract separately |
+| **Android 8.0+** | `Hethereau-HHT-Android-VERSION.apk` | Stable signed APK; select NTE app/window for capture |
 
-No release yet? The latest CI packages can be downloaded from **[Actions → Build HHT packages](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/workflows/build.yml)**. Open a successful run and download the latest `HHT-dev-windows-x64-*` or `HHT-dev-linux-x86_64-*` artifact.
+No release yet? The latest CI packages can be downloaded from **[Actions → Build HHT packages](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/workflows/build.yml)**. Open a successful run and download the latest `HHT-dev-windows-x64-*`, `HHT-dev-linux-x86_64-*`, or `HHT-dev-android-*` artifact.
+
+## Android
+
+The Android app is included in the unified release. Install `Hethereau-HHT-Android-VERSION.apk` on Android 8.0 or newer, grant overlay and Accessibility permissions, then approve screen capture and select NTE as an **app/window**. The stable overlay uses the built-in 20:9 landscape profile and exposes one Start/Stop control. A separate dev APK retains OCR diagnostics and endpoint editing.
 
 ## Quick start
 
@@ -182,12 +187,13 @@ Each module can have its own window logic, screen regions, OCR strategy, control
 
 ## Building
 
-GitHub Actions builds both platforms on pushes to `main`, pull requests, and manual dispatches.
+GitHub Actions builds Windows, Linux, and Android on pushes to `main`, pull requests, and manual dispatches.
 
 - [Build workflow](.github/workflows/build.yml)
 - Windows: one-file EXE with UAC manifest.
 - Linux: Debian package and portable TAR.GZ.
-- Push a version tag such as `v0.4.0` to create a GitHub Release automatically.
+- Android: diagnostic `devDebug` APK and production `stableRelease` APK.
+- Push a version tag such as `v1.0.0` to create a GitHub Release automatically.
 
 ## Versioning and releases
 
@@ -208,7 +214,7 @@ HHT uses a simple SemVer-based two-channel workflow.
    - `0.4.0-beta.1` for a prerelease.
 4. Click **Run workflow**.
 
-HHT builds the three desktop packages (Windows EXE, Debian/Ubuntu DEB, and portable Linux TAR.GZ), verifies that all three exist, creates a `SHA256SUMS.txt` file, prepares curated release notes, and publishes them together in GitHub Releases. A version-specific file in `docs/releases/vVERSION.md` is used when present; otherwise the shared `docs/releases/TEMPLATE.md` is used. The version tag is published only after both platform builds and the package validation succeed.
+HHT builds four release packages (Windows EXE, Debian/Ubuntu DEB, portable Linux TAR.GZ, and a signed Android APK), verifies that all four exist, creates a `SHA256SUMS.txt` file, prepares curated release notes, and publishes them together in GitHub Releases. A version-specific file in `docs/releases/vVERSION.md` is used when present; otherwise the shared `docs/releases/TEMPLATE.md` is used. The version tag is published only after desktop and Android builds plus package/signature validation succeed.
 
 Leave **Release version** empty to create a DEV build only. No Git tag or Release is created.
 
