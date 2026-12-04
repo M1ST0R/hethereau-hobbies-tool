@@ -1,4 +1,4 @@
-name: Build HHT packages
+name: Build HHT packages and publish releases
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Release version, e.g. 0.4.0 or 0.4.0-beta.1. Leave empty for a DEV build."
+        description: "Publish all desktop packages as a GitHub Release, e.g. 0.4.0 or 0.4.0-beta.1. Leave empty for a DEV build."
         required: false
         type: string
 
