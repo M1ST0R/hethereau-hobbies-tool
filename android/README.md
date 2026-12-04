@@ -4,6 +4,10 @@
 
 HHT Mobile provides an on-screen control panel, user-approved screen capture, local counter OCR, and Android tap automation primitives for the **Owner Selection / Подборка владельца** flow in Neverness to Everness (NTE).
 
+> **Required characters:** for the Owner Selection challenge, the team must include **Mint, Nanally, and Baicang** (Минт, Наналли и Байканг).
+>
+> Android cannot inspect the game's accessibility tree. Visitor presence is inferred indirectly from confirmed income changes; when no income increase is detected, HHT waits and retries Hammer rather than claiming that a visitor was visually detected.
+
 ## Current status — 2026-12-04
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
@@ -13,6 +17,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - **Capture mode:** use the NTE game as an **app/window**, not the entire display
 - **Idle OCR:** one scan every 7 seconds; clicker requests immediate income-only or energy-only scans
 - **Farming cadence:** five Hammer gestures per batch at 120 ms spacing below 70% progress; one-hit/one-scan precision mode for the final 30%; after no confirmed income change, retries continue up to 12 batches with 1–2 second progressive waits
+- **Shop loading:** the clicker waits an additional 4 seconds after the tap service's Shop transition delay before the first income OCR scan
 - **P2 cycle loop:** verifies event-menu energy, runs one challenge, taps Exit and Claim, verifies return to the event menu, and repeats while at least 32 energy remains
 - **OCR recovery:** ordinary valid reads do not trigger contrast preprocessing; each native OCR operation has an 8-second cancellation watchdog, and the clicker stops after two consecutive 10-second response timeouts or three consecutive invalid income results
 - **Point setup:** the built-in `NTE 20:9 landscape` profile and all four endpoints have been physically verified; the user confirmed the full single-cycle flow.
