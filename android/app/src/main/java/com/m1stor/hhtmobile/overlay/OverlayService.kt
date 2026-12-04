@@ -1243,8 +1243,8 @@ class OverlayService : Service() {
             true,
             when {
                 retrySeries -> t(
-                    "Repeating Hammer series · $batchSize hits, then OCR",
-                    "Повтор серии Hammer · $batchSize удар(а), затем OCR"
+                    "Hammer retry ${clickerNoProgressHammerRetries}/$CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES · $batchSize hits, then OCR",
+                    "Повтор серии Hammer ${clickerNoProgressHammerRetries}/$CLICKER_MAX_NO_PROGRESS_HAMMER_RETRIES · $batchSize удара, затем OCR"
                 )
                 precisionMode -> t("Precision mode · one Hammer hit, then OCR", "Точный режим · один удар Hammer, затем OCR")
                 else -> t("Hammer batch · $batchSize hits, then OCR", "Серия Hammer · $batchSize удара, затем OCR")
@@ -1260,14 +1260,26 @@ class OverlayService : Service() {
                 finishClicker(false, t("Hammer batch failed: $message", "Серия Hammer не выполнена: $message"))
                 return@runPoints
             }
-            clickerState = ClickerState.VERIFYING_HIT
-            clickerReadAttempts = 0
-            restorePanelAfterTap(t("Checking income after $batchSize hits…", "Проверяю доход после $batchSize ударов…"))
-            requestClickerIncomeScan()
+            // Every successful Hammer series, including every retry series,
+            // must be followed by a fresh income OCR scan before another series.
+            verifyClickerHammerSeries(batchSize)
         }
         if (!started) {
             finishClicker(false, t("Android could not start Hammer", "Android не смог запустить Hammer"))
         }
+    }
+
+    private fun verifyClickerHammerSeries(batchSize: Int) {
+        if (!clickerRunning) return
+        clickerState = ClickerState.VERIFYING_HIT
+        clickerReadAttempts = 0
+        restorePanelAfterTap(
+            t(
+                "Checking income after $batchSize hits…",
+                "Проверяю доход после $batchSize ударов…"
+            )
+        )
+        requestClickerIncomeScan()
     }
 
     private fun completeChallengeAndClaimReward(value: CounterOcr.CounterValue) {
