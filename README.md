@@ -41,6 +41,9 @@
 > [!NOTE]
 > HHT is an unofficial community project. It is not affiliated with, endorsed by, or supported by the developers of Neverness to Everness.
 
+> [!IMPORTANT]
+> **Required characters for Owner's Selection:** Mint, Nanally, and Baicang must be available in your team for the automation to work correctly.
+
 ## ✦ At a glance
 
 | **Thing** | **Desc** |
