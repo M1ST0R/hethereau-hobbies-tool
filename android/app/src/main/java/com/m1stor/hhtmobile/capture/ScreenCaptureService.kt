@@ -64,7 +64,7 @@ class ScreenCaptureService : Service() {
     @Volatile private var forceNextFrame = true
     @Volatile private var forceIncomeNextFrame = false
     @Volatile private var lastOcrAt = 0L
-    @Volatile private var lastConfirmedIncomeMaximum: Int? = null
+    @Volatile private var lastIncomeValue: CounterOcr.CounterValue? = null
 
     // Energy is visible in the dedicated event-menu HUD region. Keep the last
     // confirmed value while that region is absent during the challenge/reward.
@@ -170,7 +170,7 @@ class ScreenCaptureService : Service() {
         forceNextFrame = true
         forceIncomeNextFrame = false
         lastOcrAt = 0L
-        lastConfirmedIncomeMaximum = null
+        lastIncomeValue = null
         getSharedPreferences("hht_mobile", MODE_PRIVATE).edit()
             .putBoolean("energy_in_event_menu", false)
             .putBoolean("energy_menu_confirmed", false)
@@ -670,7 +670,7 @@ class ScreenCaptureService : Service() {
                     first
                 }
                 val secondValue = CounterOcr.parseIncome(second.text)
-                val selected = when {
+                var selected = when {
                     firstValue != null && secondValue != null &&
                         firstValue.maximum == secondValue.maximum -> {
                         if (firstValue.current >= secondValue.current) first else second
@@ -683,23 +683,27 @@ class ScreenCaptureService : Service() {
                 var parsed = CounterOcr.parseIncome(selected.text)
 
                 // Desktop OCR separates the animated yellow numerator from
-                // the static white target. Use the same fallback on Android
-                // when both whole-line passes fail, avoiding a false stop when
-                // four-digit values grow wider or the slash gets blurred.
-                if (parsed == null && allowRetry) {
+                // the static white target. Retry the split pipeline both when
+                // the full ratio is missing and when it suddenly regresses:
+                // that often means a leading digit was dropped by whole-line OCR.
+                val previous = lastIncomeValue
+                val suspiciousRegression = CounterOcr.isSuspiciousRegression(previous, parsed)
+                if ((parsed == null || suspiciousRegression) && allowRetry) {
                     val split = recognizeSeparatedIncome(incomeBitmap, recognizer)
-                    if (split != null) {
+                    if (split != null && (
+                        parsed == null ||
+                            (split.first.maximum == parsed.maximum &&
+                                split.first.current > parsed.current)
+                    )) {
                         parsed = split.first
-                        val combinedText = "${split.first.current}/${split.first.maximum}"
-                        lastConfirmedIncomeMaximum = split.first.maximum
-                        return@runCatching TesseractCounterOcr.ResultText(
-                            combinedText,
+                        selected = TesseractCounterOcr.ResultText(
+                            "${split.first.current}/${split.first.maximum}",
                             split.second
-                        ) to parsed
+                        )
                     }
                 }
 
-                parsed?.let { lastConfirmedIncomeMaximum = it.maximum }
+                parsed?.let { lastIncomeValue = it }
                 selected to parsed
             }
             incomeBitmap.recycle()
