@@ -268,15 +268,21 @@ jobs:
           echo "Android version: $VERSION ($CHANNEL, code $VERSION_CODE)"
 
       - name: Prepare development update key
+        id: dev_key
         env:
           HHT_DEBUG_KEYSTORE_BASE64: ${{ secrets.HHT_DEBUG_KEYSTORE_BASE64 }}
           HHT_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.HHT_DEBUG_KEYSTORE_PASSWORD }}
           HHT_DEBUG_KEY_ALIAS: ${{ secrets.HHT_DEBUG_KEY_ALIAS }}
           HHT_DEBUG_KEY_PASSWORD: ${{ secrets.HHT_DEBUG_KEY_PASSWORD }}
-        if: ${{ env.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
         run: |
-          echo "$HHT_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hht-debug-update.keystore"
-          echo "HHT_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/hht-debug-update.keystore" >> "$GITHUB_ENV"
+          set -euo pipefail
+          if [[ -n "$HHT_DEBUG_KEYSTORE_BASE64" ]]; then
+            echo "$HHT_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hht-debug-update.keystore"
+            echo "HHT_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/hht-debug-update.keystore" >> "$GITHUB_ENV"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare stable release signing key
         env:
@@ -323,7 +329,7 @@ jobs:
             :app:assembleStableRelease
 
       - name: Verify Android development APK update signature
-        if: ${{ env.HHT_DEBUG_KEYSTORE_BASE64 != '' }}
+        if: ${{ steps.dev_key.outputs.configured == 'true' }}
         working-directory: android
         env:
           HHT_DEBUG_KEYSTORE_PATH: ${{ runner.temp }}/hht-debug-update.keystore
