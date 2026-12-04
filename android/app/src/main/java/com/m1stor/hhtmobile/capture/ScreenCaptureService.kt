@@ -417,14 +417,15 @@ class ScreenCaptureService : Service() {
         val cropSize = "${energyBitmap.width}x${energyBitmap.height}"
         val cropStats = bitmapLuminanceStats(energyBitmap)
         val queued = ocrHandler.post {
-            val watchdog = Runnable {
-                Log.w("HHT_OCR", "Energy OCR exceeded ${OCR_OPERATION_TIMEOUT_MS} ms; requesting cancellation")
-                counterRecognizer?.stop()
-            }
-            imageHandler.postDelayed(watchdog, OCR_OPERATION_TIMEOUT_MS)
-            val result = try {
-                runCatching {
-                    val recognizer = tesseractCounter()
+            val result = runCatching {
+                val recognizer = tesseractCounter()
+                recognizer.beginOperation()
+                val watchdog = Runnable {
+                    Log.w("HHT_OCR", "Energy OCR exceeded ${OCR_OPERATION_TIMEOUT_MS} ms; requesting cancellation")
+                    recognizer.stop()
+                }
+                imageHandler.postDelayed(watchdog, OCR_OPERATION_TIMEOUT_MS)
+                try {
                     val first = recognizer.recognize(energyBitmap)
                     if (CounterOcr.parseEnergy(first.text) == null && allowRetry) {
                         val retry = createContrastRetry(energyBitmap)
@@ -436,9 +437,9 @@ class ScreenCaptureService : Service() {
                     } else {
                         first
                     }
+                } finally {
+                    imageHandler.removeCallbacks(watchdog)
                 }
-            } finally {
-                imageHandler.removeCallbacks(watchdog)
             }
             energyBitmap.recycle()
 
@@ -677,16 +678,17 @@ class ScreenCaptureService : Service() {
         cropSize: String
     ) {
         val queued = ocrHandler.post {
-            val watchdog = Runnable {
-                Log.w("HHT_OCR", "Income OCR exceeded ${OCR_OPERATION_TIMEOUT_MS} ms; requesting cancellation")
-                counterRecognizer?.stop()
-            }
-            imageHandler.postDelayed(watchdog, OCR_OPERATION_TIMEOUT_MS)
-            val result = try {
-                runCatching {
-                    val recognizer = tesseractCounter()
+            val result = runCatching {
+                val recognizer = tesseractCounter()
+                recognizer.beginOperation()
+                val watchdog = Runnable {
+                    Log.w("HHT_OCR", "Income OCR exceeded ${OCR_OPERATION_TIMEOUT_MS} ms; requesting cancellation")
+                    recognizer.stop()
+                }
+                imageHandler.postDelayed(watchdog, OCR_OPERATION_TIMEOUT_MS)
+                try {
                     val first = recognizer.recognize(incomeBitmap)
-                val firstValue = CounterOcr.parseIncome(first.text)
+                    val firstValue = CounterOcr.parseIncome(first.text)
                 val second = if (allowRetry &&
                     (firstValue == null || first.confidence < CONFIDENCE_RETRY_THRESHOLD)
                 ) {
@@ -738,9 +740,9 @@ class ScreenCaptureService : Service() {
 
                     parsed?.let { lastIncomeValue = it }
                     selected to parsed
+                } finally {
+                    imageHandler.removeCallbacks(watchdog)
                 }
-            } finally {
-                imageHandler.removeCallbacks(watchdog)
             }
             incomeBitmap.recycle()
 
