@@ -7,12 +7,12 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-04
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.8-prototype` (`versionCode = 9`; debug version name has the `-debug` suffix)
-- **Latest CI:** run [#364](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/runs/47384516236) passed for version 0.1.8
+- **Version:** `0.1.9-prototype` (`versionCode = 10`; debug version name has the `-debug` suffix)
+- **Latest CI:** the 0.1.9 Android workflow is being built after the OCR and visitor-retry changes
 - **Physical-device validation:** the user confirmed one complete Shop → Hammer → Exit → Claim cycle on 2026-12-04
 - **Capture mode:** use the NTE game as an **app/window**, not the entire display
 - **Idle OCR:** one scan every 7 seconds; clicker requests immediate income-only or energy-only scans
-- **Farming cadence:** eight Hammer gestures per batch at 60 ms spacing below 70% progress; one-hit/one-scan precision mode for the final 30%
+- **Farming cadence:** five Hammer gestures per batch at 120 ms spacing below 70% progress; one-hit/one-scan precision mode for the final 30%; after no confirmed income change, retries continue up to 12 batches with 1–2 second progressive waits
 - **P2 cycle loop:** verifies event-menu energy, runs one challenge, taps Exit and Claim, verifies return to the event menu, and repeats while at least 32 energy remains
 - **OCR recovery:** ordinary valid reads do not trigger contrast preprocessing; each native OCR operation has an 8-second cancellation watchdog, and the clicker stops after two consecutive 10-second response timeouts or three consecutive invalid income results
 - **Point setup:** the built-in `NTE 20:9 landscape` profile and all four endpoints have been physically verified; the user confirmed the full single-cycle flow.
@@ -29,7 +29,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 - Four named Owner Selection endpoints: Shop, Hammer, Exit (in-game button), and Claim reward.
 - A versioned built-in endpoint profile packaged in APK assets, with optional user overrides stored in app-private SharedPreferences.
 - Idle OCR throttled to one scan every 7 seconds, with explicit forced income reads for clicker verification.
-- Clicker: confirms event-menu energy before starting, taps Shop, retries once if the income HUD is absent, batches eight Hammer taps with a 60 ms inter-tap delay below 70% progress, and switches to one-hit OCR verification near the target. After the target, it taps Exit → Claim, confirms return to the event menu using the Shop-button fingerprint and two energy readings, then starts another cycle while at least 32 energy remains.
+- Clicker: confirms event-menu energy before starting, taps Shop, retries once if the income HUD is absent, batches five Hammer taps with a 120 ms inter-tap delay below 70% progress, and switches to one-hit OCR verification near the target. After the target, it taps Exit → Claim, confirms return to the event menu using the Shop-button fingerprint and two energy readings, then starts another cycle while at least 32 energy remains. No-progress batches are retried up to 12 times with a progressive 1–2 second wait to tolerate visitors temporarily leaving and returning.
 - A CI build that runs unit tests, assembles the debug APK, verifies the configured persistent development signing certificate, and uploads `HHT-Mobile-debug`.
 
 ## Important: choose app/window capture, not full-display capture
