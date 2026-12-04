@@ -503,8 +503,8 @@ class ScreenCaptureService : Service() {
     private fun createContrastRetry(source: Bitmap): Bitmap {
         val scaled = Bitmap.createScaledBitmap(
             source,
-            (source.width * 2).coerceAtLeast(2),
-            (source.height * 2).coerceAtLeast(2),
+            (source.width * 3).coerceAtLeast(3),
+            (source.height * 3).coerceAtLeast(3),
             true
         )
         val pixels = IntArray(scaled.width * scaled.height)
@@ -650,15 +650,31 @@ class ScreenCaptureService : Service() {
             val result = runCatching {
                 val recognizer = tesseractCounter()
                 val first = recognizer.recognize(incomeBitmap)
-                if (CounterOcr.parseIncome(first.text) == null && allowRetry) {
+                if (!allowRetry) {
+                    first
+                } else {
+                    // The PC OCR does not trust a single preprocessing pass.
+                    // Run a second, enlarged contrast pass even when the first
+                    // pass produced a ratio: a syntactically valid OCR result
+                    // can still lose leading digits (e.g. 270 instead of 1270).
                     val retry = createContrastRetry(incomeBitmap)
-                    try {
+                    val second = try {
                         recognizer.recognize(retry)
                     } finally {
                         retry.recycle()
                     }
-                } else {
-                    first
+                    val firstValue = CounterOcr.parseIncome(first.text)
+                    val secondValue = CounterOcr.parseIncome(second.text)
+                    when {
+                        firstValue != null && secondValue != null &&
+                            firstValue.maximum == secondValue.maximum -> {
+                            if (firstValue.current >= secondValue.current) first else second
+                        }
+                        firstValue != null -> first
+                        secondValue != null -> second
+                        second.confidence > first.confidence -> second
+                        else -> first
+                    }
                 }
             }
             incomeBitmap.recycle()
