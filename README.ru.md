@@ -49,7 +49,7 @@
 |---|---|
 | **Текущий модуль** | Подборка владельца |
 | **Процесс игры** | `HTGame.exe` |
-| **Платформы** | Windows 10/11 x64 · Linux x86_64 (X11) |
+| **Платформы** | Windows 10/11 x64 · Linux x86_64 (X11) · Android 8.0+ |
 | **Интерфейс** | English · Русский |
 | **Темы** | Светлая · Тёмная |
 | **Автоматизация** | OCR + привязка к окну игры |
@@ -84,8 +84,13 @@
 | **Windows 10/11 x64** | `Hethereau-HHT-Windows-x64-VERSION.exe` | Один переносимый EXE; Tesseract OCR включён |
 | **Debian / Ubuntu x86_64** | `hethereau-hobbies-tool_VERSION_amd64.deb` | Установочный пакет для X11 |
 | **Linux x86_64** | `Hethereau-HHT-Linux-x86_64-VERSION.tar.gz` | Переносимая сборка; Tesseract устанавливается отдельно |
+| **Android 8.0+** | `Hethereau-HHT-Android-VERSION.apk` | Стабильный подписанный APK; для захвата выбери окно NTE |
 
-Пока релиза нет? Готовые CI-сборки доступны в **[Actions → Build HHT packages](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/workflows/build.yml)**. Открой успешный запуск и скачай последний артефакт `HHT-dev-windows-x64-*` или `HHT-dev-linux-x86_64-*`.
+Пока релиза нет? Готовые CI-сборки доступны в **[Actions → Build HHT packages](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/workflows/build.yml)**. Открой успешный запуск и скачай последний артефакт `HHT-dev-windows-x64-*`, `HHT-dev-linux-x86_64-*` или `HHT-dev-android-*`.
+
+## Android
+
+Android-приложение входит в общий релиз. Установи `Hethereau-HHT-Android-VERSION.apk` на Android 8.0 или новее, разреши отображение поверх других приложений и службу HHT Tap Control, затем подтверди захват экрана и выбери NTE как **приложение / окно**. В стабильной сборке используется встроенный профиль 20:9 и одна кнопка запуска/остановки. Отдельная dev-сборка сохраняет OCR-диагностику и настройку точек.
 
 ## Быстрый старт
 
@@ -180,12 +185,13 @@ HHT должен стать набором небольших независим
 
 ## Сборка
 
-GitHub Actions собирает обе платформы при push в `main`, создании Pull Request и ручном запуске.
+GitHub Actions собирает Windows, Linux и Android при push в `main`, создании Pull Request и ручном запуске.
 
 - [Workflow сборки](.github/workflows/build.yml)
 - Windows: единый EXE с UAC-манифестом.
 - Linux: пакет DEB и переносимый TAR.GZ.
-- Для автоматической публикации GitHub Release отправь версионный тег, например `v0.4.0`.
+- Android: диагностический APK `devDebug` и стабильный APK `stableRelease`.
+- Для автоматической публикации GitHub Release отправь версионный тег, например `v1.0.0`.
 
 ## Версии и релизы
 
@@ -206,7 +212,9 @@ HHT использует SemVer и два основных канала сбор
    - `0.4.0-beta.1` — предварительный релиз.
 4. Нажми **Run workflow**.
 
-HHT соберёт три desktop-пакета (Windows EXE, Debian/Ubuntu DEB и переносимый Linux TAR.GZ), проверит наличие всех трёх, создаст файл `SHA256SUMS.txt`, подготовит поясняющие заметки и опубликует всё вместе в GitHub Releases. Если существует файл `docs/releases/vVERSION.md`, используется он; иначе применяется общий шаблон `docs/releases/TEMPLATE.md`. Тег версии публикуется только после успешной сборки обеих платформ и проверки пакетов.
+HHT соберёт четыре пакета (Windows EXE, Debian/Ubuntu DEB, переносимый Linux TAR.GZ и подписанный Android APK), проверит наличие всех файлов и подпись Android, создаст `SHA256SUMS.txt`, подготовит заметки и опубликует всё вместе в GitHub Releases. Если существует `docs/releases/vVERSION.md`, используется он; иначе применяется `docs/releases/TEMPLATE.md`. Тег создаётся только после успешной сборки всех платформ и проверки пакетов.
+
+Перед публикацией Android-релиза в Actions должны быть настроены четыре секрета `HHT_ANDROID_RELEASE_KEYSTORE_BASE64`, `HHT_ANDROID_RELEASE_KEYSTORE_PASSWORD`, `HHT_ANDROID_RELEASE_KEY_ALIAS` и `HHT_ANDROID_RELEASE_KEY_PASSWORD`. Ключ разработчика `HHT_DEBUG_*` для стабильных релизов не используется.
 
 Оставь **Release version** пустым, чтобы получить только DEV-сборку. Git-тег и Release при этом не создаются.
 
