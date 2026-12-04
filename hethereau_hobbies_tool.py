@@ -136,7 +136,6 @@ EN_TRANSLATIONS = {
     "Копировать": "Copy",
     "Очистить": "Clear",
     "Закрыть": "Close",
-    "Открой событие «Подборка владельца» перед запуском.": "Open the Owner's Selection event before starting.",
     "Утилита для автоматизации игровых хобби в Neverness to Everness.": "A desktop toolkit for automating hobbies in Neverness to Everness.",
     "Сейчас доступен модуль «Подборка владельца».": "The Owner's Selection module is currently available.",
     "Новые занятия, включая рыбалку, будут добавляться отдельными модулями.": "New activities, including fishing, will be added as separate modules.",
@@ -204,7 +203,6 @@ EN_TRANSLATIONS = {
     "Язык интерфейса изменён.": "Interface language changed.",
     "Светлая тема включена.": "Light theme enabled.",
     "Тёмная тема включена.": "Dark theme enabled.",
-    "Не удалось сохранить язык интерфейса: ": "Could not save UI language: ",
     "Определяю целевой доход по уровню": "Detecting this level's target income",
     "Не удалось включить глобальные хоткеи: ": "Could not enable global hotkeys: ",
     "Остановка завершена": "Stopped",
@@ -419,7 +417,7 @@ def ensure_windows_admin() -> bool:
     ctypes.windll.user32.MessageBoxW(
         None,
         "Administrator privileges are required to send input to elevated applications.\\n"
-        "Approve the Windows UAC prompt and launch HOST again.",
+        "Approve the Windows UAC prompt and launch HHT again.",
         APP_TITLE,
         0x10,
     )
@@ -2558,7 +2556,6 @@ class OwnerSelectionApp:
             return False
 
         self.game_screen_context = "event_result"
-        last_image = before
         last_ratio = 0.0
         holds = (0.12, 0.18, 0.24)
         max_attempts = len(holds)
@@ -2594,11 +2591,9 @@ class OwnerSelectionApp:
                 continue
 
             if (after_w, after_h) != (client_w, client_h):
-                last_image = after
                 last_ratio = 0.0
                 continue
 
-            last_image = after
             last_ratio = visual_change_ratio(before, after, region)
             try:
                 after.crop(region).save(os.path.join(debug_dir, "debug_reward_after.png"))
