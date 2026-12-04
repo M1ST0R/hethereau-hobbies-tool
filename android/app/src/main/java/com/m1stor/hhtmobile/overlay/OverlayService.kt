@@ -1111,7 +1111,7 @@ class OverlayService : Service() {
         }
         // Match desktop cadence: short batches while far from the target,
         // then one hit + OCR in the final 30% to avoid overshooting.
-        val batchSize = if (precisionMode) 1 else 4
+        val batchSize = if (precisionMode) 1 else 8
         publishTapState(
             true,
             if (precisionMode) {
