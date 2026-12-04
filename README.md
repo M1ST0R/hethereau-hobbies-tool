@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/app_icon.png" alt="HHT app mascot" width="112">
+  <img src="assets/app_icon.png" alt="HHT app icon" width="112">
 </p>
 
 <p align="center">
@@ -11,6 +11,9 @@
   <a href="https://github.com/M1ST0R/hethereau-hobbies-tool/releases"><img src="https://img.shields.io/github/v/release/M1ST0R/hethereau-hobbies-tool?label=latest%20release&color=ff648d" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7c8fff.svg" alt="MIT license"></a>
   <a href="LICENSE-MATERIAL-SYMBOLS.txt"><img src="https://img.shields.io/badge/icons-Material%20Symbols-59cfe0.svg" alt="Material Symbols"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/zzstar101/awesome-nte"><img src="https://raw.githubusercontent.com/zzstar101/awesome-nte/main/assets/badge-listed.svg" alt="Listed in Awesome NTE"></a>
 </p>
 
@@ -30,15 +33,16 @@
   <a href="#quick-start"><strong>Quick start</strong></a>
 </p>
 
-<p align="center">
-  <a href="README.md"><strong>🇬🇧</strong></a>
-  <a href="README.ru.md"><strong>🇷🇺</strong></a>
-</p>
-
----
+<h1 align="center">
+  <a href="README.md">🇬🇧</a>
+  <a href="README.ru.md">🇷🇺</a>
+</h1>
 
 > [!NOTE]
 > HHT is an unofficial community project. It is not affiliated with, endorsed by, or supported by the developers of Neverness to Everness.
+
+> [!IMPORTANT]
+> **Required characters for Owner's Selection:** Mint, Nanally, and Baicang must be available in your team for the automation to work correctly.
 
 ## ✦ At a glance
 
@@ -62,7 +66,7 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 - **Owner's Selection module** — opens the event shop, taps the hammer, tracks income, claims the challenge reward, checks energy, and repeats while possible.
 - **Adaptive income target** — reads the target shown by the current level; no hard-coded 1100 / 1900 level table.
 - **OCR validation** — separates the changing yellow income from the static white target and confirms readings before acting.
-- **State resynchronization** — checks energy twice before each cycle, verifies energy and income after opening the shop, and rescans after resuming from a pause before sending more clicks.
+- **State resynchronization** — confirms energy twice on the event start menu, reads income during the challenge, and rescans the visible counter after resuming from a pause. Ambiguous readings block further clicks.
 - **Live dashboard** — cycle count, energy, income, game connection and status, without repeated shortcut hints.
 - **Control settings** — click a shortcut field and press the key or combination you want for start / pause and stop. Letters, digits, function/navigation keys and Ctrl / Alt / Shift / Win combinations are supported. Choices persist between sessions.
 - **Integrated workspace** — a persistent sidebar switches between hobby modules, Settings, About and the activity log inside one window.
@@ -72,18 +76,6 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 - **Material Symbols Outlined** — official SVG glyphs bundled locally and tinted for the active theme. No remote font requests.
 - **UI font:** Montserrat Variable is bundled locally for consistent rendering on Windows and Linux. It is distributed under the SIL Open Font License 1.1; see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 - **Windows elevation** — the Windows build requests Administrator privileges through UAC so HHT can send input to an elevated game process.
-
-## Android companion prototype
-
-The Android companion is an **experimental prototype** maintained separately under `android/`. It does not replace or modify the Windows/Linux desktop app.
-
-- Current prototype: **0.1.5** (`versionCode 6`).
-- The clicker starts from the NTE Owner Selection event menu, taps Shop, then waits for the game's transition and an additional 1.5-second loading buffer before reading income.
-- Income OCR uses paired baseline readings, a contrast pass only when the normal pass is uncertain, and a yellow-numerator / white-target fallback when the full ratio cannot be read or suddenly drops as if a leading digit was lost. Plausible income overshoot is accepted so the clicker can stop when current income reaches or passes the target.
-- Repeated hammer input is guarded by fresh OCR reads. Low-confidence values are accepted only after a second nearby reading confirms them.
-- Exit and Claim game actions remain manual. The floating panel's power button closes the HHT overlay, stops screen capture and removes the dashboard task. Android's Accessibility permission remains enabled but idle.
-
-Download the debug APK from a successful run of **[Android prototype APK](https://github.com/M1ST0R/hethereau-hobbies-tool/actions/workflows/android-prototype.yml)**. The APK is sideloaded and is not Play Store-distributed. Play Protect may scan sideloaded apps, especially at installation or when a new build is installed; keep app scanning enabled. The debug builds use a persistent development signing key so updates can be installed over the previous debug build.
 
 ## Downloads
 
@@ -160,13 +152,13 @@ To reduce mistakes such as reading `1270/1900` as `70/1`, the Owner's Selection 
 2. Confirms the static target with independent OCR passes.
 3. Reuses the confirmed target during the active challenge.
 4. Prefers valid readings that preserve leading digits and preserves income values that overshoot the target, such as `2303/1900`.
-5. Requires the target to be reached in consecutive reads before leaving the event.
+5. Stops hammer input when the target is detected and performs a fresh paired confirmation before leaving the event.
 
-Energy is accepted only when two independent screenshots agree. A single complete OCR ratio is provisional until the second screenshot confirms it. The first run on a new resolution or level should be supervised.
+Energy OCR is restricted to the event start menu (the screen with the **Start** button), because the same screen area displays a different value during gameplay. During the challenge HHT reads income only. Energy is accepted only when two independent screenshots agree; a single complete OCR ratio remains provisional until the second screenshot confirms it. Supervise the first run on a new resolution or level.
 
 ## Diagnostics
 
-Use **Scan income and energy** in **Settings → Game window and diagnostics**. HHT captures both counters twice and only accepts stable readings. The automation repeats these checks when starting a cycle, after opening the event shop, and after resuming from pause. If either counter cannot be confirmed, HHT does not continue clicking. Captured counter regions are saved in the HHT user configuration folder:
+Use **Scan visible counter** in **Settings → Game window and diagnostics**. HHT scans the counter appropriate to the current screen: energy in the event start menu and income during the challenge. The selected counter is captured twice and only stable readings are accepted. Automation performs screen-specific checks when starting a cycle, after opening the event shop, and after resuming from pause. If the required counter cannot be confirmed, HHT does not continue clicking. Captured counter regions are saved in the HHT user configuration folder:
 
 - `debug_income_capture.png` — income counter;
 - `debug_energy_capture.png` — original energy area; `debug_energy_gray.png` and `debug_energy_threshold.png` — processed variants.
@@ -230,9 +222,9 @@ Leave **Release version** empty to create a DEV build only. No Git tag or Releas
 
 ## App icon
 
-The launcher icon is intentionally kept separate from the interface symbols. The application loads `assets/app_icon.png` when present; the build workflow generates a multi-size Windows `.ico` and includes the PNG in the Linux package.
+The original HHT launcher artwork is stored in `assets/app_icon.png`. Windows packaging generates a multi-size `.ico` from this PNG; Linux packaging uses the PNG directly.
 
-**Icon artwork location:** `assets/app_icon.png` (square PNG, recommended 1024×1024 with transparent background).
+**Icon artwork location:** `assets/app_icon.png` (restored original artwork).
 
 ## Credits
 
