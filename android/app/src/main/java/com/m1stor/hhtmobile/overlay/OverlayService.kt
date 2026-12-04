@@ -232,6 +232,7 @@ class OverlayService : Service() {
         )
         header.addView(btn("⌄") { collapse() })
         header.addView(btn("⏻") { exitApplication() }.apply {
+            contentDescription = t("Exit HHT", "Выйти из HHT")
             background = shape(Color.rgb(150, 47, 63), dp(10))
             setTextColor(Color.WHITE)
         })
@@ -1105,6 +1106,7 @@ class OverlayService : Service() {
 
     private fun startClickerHammer() {
         if (!clickerRunning) return
+        clickerLowConfidenceCandidate = null
         clickerState = ClickerState.HAMMERING
         hideAssistantOverlaysForTap()
         publishTapState(
