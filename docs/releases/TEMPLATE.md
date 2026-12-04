@@ -25,12 +25,11 @@ This release provides all three desktop packages:
 
 ### Notes
 
-- **Required characters for Owner's Selection:** the team must include **Mint, Nanally, and Baicang**.
-- SHA-256 hashes for every published package are included in **SHA256SUMS.txt**.
-
-### Notes
-
 - The currently available automation module is **Owner's Selection**. Fishing and other activities are planned for future modules.
 - Linux support currently targets **X11** sessions.
 - OCR depends on the game's UI scale and screen resolution. Supervise the first run after changing resolution or UI scale.
 - HHT is an unofficial community project and is not affiliated with or endorsed by the developers of Neverness to Everness.
+
+### Package integrity
+
+SHA-256 hashes for every published package are included in **SHA256SUMS.txt**.
