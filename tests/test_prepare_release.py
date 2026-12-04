@@ -6,7 +6,7 @@ from scripts.prepare_release import expected_assets, prepare_release
 
 
 class PrepareReleaseTests(unittest.TestCase):
-    def test_prerelease_names_all_three_desktop_packages(self):
+    def test_prerelease_names_all_four_packages(self):
         names = expected_assets("0.4.0-beta.1")
         self.assertEqual(
             names,
@@ -14,6 +14,7 @@ class PrepareReleaseTests(unittest.TestCase):
                 "Hethereau-HHT-Windows-x64-0.4.0-beta.1.exe",
                 "hethereau-hobbies-tool_0.4.0~beta.1_amd64.deb",
                 "Hethereau-HHT-Linux-x86_64-0.4.0-beta.1.tar.gz",
+                "Hethereau-HHT-Android-0.4.0-beta.1.apk",
             ),
         )
 
@@ -28,7 +29,7 @@ class PrepareReleaseTests(unittest.TestCase):
             for name in expected_assets("1.2.3"):
                 (assets / name).write_bytes(b"test package")
             template.write_text(
-                "## HHT {{VERSION}}\n{{WINDOWS_ASSET}} {{DEB_ASSET}} {{LINUX_ASSET}}",
+                "## HHT {{VERSION}}\n{{WINDOWS_ASSET}} {{DEB_ASSET}} {{LINUX_ASSET}} {{ANDROID_ASSET}}",
                 encoding="utf-8",
             )
 
@@ -40,12 +41,13 @@ class PrepareReleaseTests(unittest.TestCase):
                 notes_output=output,
             )
 
-            self.assertEqual(len(result), 4)
+            self.assertEqual(len(result), 5)
             self.assertTrue((assets / "SHA256SUMS.txt").is_file())
             text = output.read_text(encoding="utf-8")
             self.assertIn("1.2.3", text)
             self.assertIn("Mint", text)
             self.assertIn("SHA256SUMS.txt", text)
+            self.assertIn("Hethereau-HHT-Android-1.2.3.apk", text)
 
     def test_missing_package_fails_before_preparing_release(self):
         with tempfile.TemporaryDirectory() as temporary:
