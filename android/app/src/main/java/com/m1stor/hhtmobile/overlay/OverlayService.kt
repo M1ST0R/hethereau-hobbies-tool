@@ -233,7 +233,6 @@ class OverlayService : Service() {
         header.addView(btn("⌄") { collapse() })
         header.addView(btn("✕") { exitApplication() }.apply {
             contentDescription = t("Close and exit HHT", "Закрыть и выйти из HHT")
-            minWidth = dp(42)
             minimumWidth = dp(42)
             setTextSize(18f)
             background = shape(Color.rgb(190, 48, 65), dp(10))
