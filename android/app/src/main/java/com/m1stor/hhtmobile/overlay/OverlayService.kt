@@ -29,6 +29,7 @@ import android.widget.TextView
 import com.m1stor.hhtmobile.AppActions
 import com.m1stor.hhtmobile.capture.ScreenCaptureService
 import com.m1stor.hhtmobile.capture.CounterOcr
+import com.m1stor.hhtmobile.capture.ClickerIncomePolicy
 import com.m1stor.hhtmobile.taps.TapAccessibilityService
 import com.m1stor.hhtmobile.taps.TapEndpoint
 import com.m1stor.hhtmobile.taps.TapPoint
@@ -46,12 +47,12 @@ class OverlayService : Service() {
     }
 
     private companion object {
-        const val CLICKER_SCAN_RETRY_DELAY_MS = 450L
-        const val CLICKER_SCAN_TIMEOUT_MS = 2_000L
+        const val CLICKER_SCAN_RETRY_DELAY_MS = 500L
+        const val CLICKER_SCAN_TIMEOUT_MS = 3_000L
         const val CLICKER_MIN_OCR_CONFIDENCE = 8
-        const val CLICKER_INITIAL_READ_ATTEMPTS = 8
-        const val CLICKER_HIT_READ_ATTEMPTS = 5
-        const val CLICKER_REQUIRED_MATCHES = 2
+        const val CLICKER_INITIAL_READ_ATTEMPTS = 3
+        const val CLICKER_HIT_READ_ATTEMPTS = 8
+        const val CLICKER_MAX_SHOP_ATTEMPTS = 2
     }
 
     private lateinit var wm: WindowManager
@@ -76,10 +77,9 @@ class OverlayService : Service() {
     private var clickerGeneration = 0
     private var clickerAwaitingOcr = false
     private var clickerScanTimeout: Runnable? = null
-    private var clickerCandidate: CounterOcr.CounterValue? = null
-    private var clickerCandidateMatches = 0
     private var clickerLastConfirmed: CounterOcr.CounterValue? = null
     private var clickerReadAttempts = 0
+    private var clickerShopAttempts = 0
     private var clickerScreenWidth = 0
     private var clickerScreenHeight = 0
 
@@ -698,12 +698,10 @@ class OverlayService : Service() {
             tapStatus?.text = t("Turn HHT on first", "Сначала включи HHT")
             return
         }
-        if (!prefs.getBoolean("energy_in_event_menu", false) ||
-            !prefs.getBoolean("energy_menu_confirmed", false)
-        ) {
+        if (TapAccessibilityService.isRunning()) {
             tapStatus?.text = t(
-                "Open the Owner Selection event menu and wait for energy confirmation",
-                "Открой меню «Подборка владельца» и дождись подтверждения энергии"
+                "Another tap action is already running",
+                "Другое нажатие уже выполняется"
             )
             return
         }
@@ -739,8 +737,8 @@ class OverlayService : Service() {
             .setTitle(t("Start guarded clicker?", "Запустить защищённый кликер?"))
             .setMessage(
                 t(
-                    "HHT will open the shop, wait about 3 seconds for the game countdown, then tap Hammer one time at a time. Each income increase must be confirmed by two OCR reads. The clicker stops at the target or on uncertain OCR. Exit and Claim remain manual for now.",
-                    "HHT откроет магазин, подождёт около 3 секунд игрового отсчёта, затем будет нажимать молоток по одному разу. Каждый прирост дохода должен подтвердиться двумя чтениями OCR. При достижении цели или сомнительном распознавании кликер остановится. Выход и получение награды пока вручную."
+                    "Start from the Owner Selection event menu with the Open shop button visible. HHT will tap Shop, wait for the game's 3-second countdown, then tap Hammer one hit at a time. It checks income after every hit and retries a missed Shop tap once. Stop is always available. Exit and Claim remain manual for now.",
+                    "Запускай из меню «Подборка владельца», когда видна кнопка «Открыть магазин». HHT нажмёт Shop, дождётся игрового отсчёта 3 секунды и будет бить молотком по одному разу, проверяя доход после каждого удара. Если магазин не откроется, HHT повторит нажатие один раз. Кликер можно остановить в любой момент. Выход и получение награды пока вручную."
                 )
             )
             .setNegativeButton(t("Cancel", "Отмена"), null)
@@ -763,23 +761,59 @@ class OverlayService : Service() {
     private fun beginClicker() {
         if (clickerRunning) return
         clickerRunning = true
-        clickerState = ClickerState.OPENING_SHOP
+        clickerState = ClickerState.IDLE
         clickerGeneration += 1
         clickerAwaitingOcr = false
-        clickerCandidate = null
-        clickerCandidateMatches = 0
         clickerLastConfirmed = null
         clickerReadAttempts = 0
+        clickerShopAttempts = 0
 
+        tapShop()
+    }
+
+    /**
+     * Shop is always the first action in a clicker run. TapAccessibilityService
+     * waits 3 seconds after the Shop gesture before invoking the completion callback.
+     * If the income HUD never appears, retry the Shop endpoint once.
+     */
+    private fun tapShop() {
+        if (!clickerRunning) return
+        if (clickerShopAttempts >= CLICKER_MAX_SHOP_ATTEMPTS) {
+            finishClicker(
+                false,
+                t("Could not open the shop after two attempts", "Не удалось открыть магазин после двух попыток")
+            )
+            return
+        }
+
+        clickerShopAttempts += 1
+        clickerState = ClickerState.OPENING_SHOP
+        clickerReadAttempts = 0
+        clickerLastConfirmed = null
         hideAssistantOverlaysForTap()
-        publishTapState(true, t("Opening shop…", "Открываю магазин…"))
+        publishTapState(
+            true,
+            if (clickerShopAttempts == 1) {
+                t("Opening shop · attempt 1/2…", "Открываю магазин · попытка 1/2…")
+            } else {
+                t("Retrying Shop · attempt 2/2…", "Повторно нажимаю Shop · попытка 2/2…")
+            }
+        )
+
         dispatchClickerEndpoint(TapEndpoint.SHOP) {
             if (!clickerRunning) return@dispatchClickerEndpoint
             clickerState = ClickerState.CONFIRMING_INCOME
-            clickerCandidate = null
-            clickerCandidateMatches = 0
             clickerReadAttempts = 0
-            restorePanelAfterTap(t("Waiting for the game to start…", "Ожидаю начала игры…"))
+            publishTapState(
+                true,
+                t(
+                    "Shop tapped · waiting for the game countdown and income HUD…",
+                    "Shop нажат · ожидаю завершения отсчёта и появления счётчика дохода…"
+                )
+            )
+            restorePanelAfterTap(
+                t("Waiting for the income counter…", "Ожидаю появления счётчика дохода…")
+            )
             requestClickerIncomeScan()
         }
     }
@@ -852,81 +886,86 @@ class OverlayService : Service() {
         val current = intent.getIntExtra(AppActions.EXTRA_INCOME_CURRENT, -1)
         val maximum = intent.getIntExtra(AppActions.EXTRA_INCOME_MAXIMUM, -1)
         val confidence = intent.getIntExtra(AppActions.EXTRA_INCOME_CONFIDENCE, -1)
-        if (!valid || current < 0 || maximum <= 0 || confidence < CLICKER_MIN_OCR_CONFIDENCE) {
-            clickerCandidate = null
-            clickerCandidateMatches = 0
-            scheduleClickerScanRetry(
-                t("Income OCR is uncertain (confidence $confidence)", "Доход распознан неуверенно (точность $confidence)")
-            )
-            return
+        val reading = if (valid && current >= 0 && maximum > 0) {
+            CounterOcr.CounterValue(current, maximum)
+        } else {
+            null
         }
 
-        val reading = CounterOcr.CounterValue(current, maximum)
         when (clickerState) {
             ClickerState.CONFIRMING_INCOME -> {
-                updateClickerCandidate(reading)
-                if (clickerCandidateMatches >= CLICKER_REQUIRED_MATCHES) {
-                    clickerLastConfirmed = reading
-                    clickerCandidate = null
-                    clickerCandidateMatches = 0
-                    clickerReadAttempts = 0
-                    if (reading.current >= reading.maximum) {
-                        finishClicker(
-                            true,
-                            t(
-                                "Income target already reached: ${reading.current}/${reading.maximum}",
-                                "Цель по доходу уже достигнута: ${reading.current}/${reading.maximum}"
-                            )
-                        )
-                    } else {
-                        startClickerHammer()
-                    }
-                } else {
-                    scheduleClickerScanRetry(t("Confirming initial income…", "Подтверждаю начальный доход…"))
-                }
-            }
-
-            ClickerState.VERIFYING_HIT -> {
-                val previous = clickerLastConfirmed
-                if (previous == null || reading.maximum != previous.maximum ||
-                    reading.current < previous.current
-                ) {
-                    finishClicker(
-                        false,
+                if (reading == null || confidence < CLICKER_MIN_OCR_CONFIDENCE) {
+                    scheduleClickerScanRetry(
                         t(
-                            "Income reading changed unexpectedly; clicker stopped",
-                            "Показания дохода изменились непредсказуемо; кликер остановлен"
+                            "Income HUD not detected after Shop · scan ${clickerReadAttempts}/$CLICKER_INITIAL_READ_ATTEMPTS",
+                            "После Shop счётчик дохода пока не найден · проверка ${clickerReadAttempts}/$CLICKER_INITIAL_READ_ATTEMPTS"
                         )
                     )
                     return
                 }
 
-                if (reading.current == previous.current) {
-                    clickerCandidate = null
-                    clickerCandidateMatches = 0
-                    scheduleClickerScanRetry(t("Waiting for income to increase…", "Ожидаю увеличения дохода…"))
+                clickerLastConfirmed = reading
+                clickerReadAttempts = 0
+                publishTapState(
+                    true,
+                    t(
+                        "Income detected: ${reading.current}/${reading.maximum}",
+                        "Доход распознан: ${reading.current}/${reading.maximum}"
+                    )
+                )
+                if (reading.current >= reading.maximum) {
+                    finishClicker(
+                        true,
+                        t(
+                            "Income target already reached: ${reading.current}/${reading.maximum}",
+                            "Цель по доходу уже достигнута: ${reading.current}/${reading.maximum}"
+                        )
+                    )
+                } else {
+                    startClickerHammer()
+                }
+            }
+
+            ClickerState.VERIFYING_HIT -> {
+                val previous = clickerLastConfirmed
+                if (!ClickerIncomePolicy.isProgress(
+                        previous = previous,
+                        current = reading,
+                        confidence = confidence,
+                        minimumConfidence = CLICKER_MIN_OCR_CONFIDENCE
+                    )
+                ) {
+                    val reason = when {
+                        reading == null -> t("Income OCR did not return a valid ratio", "OCR не вернул корректное значение дохода")
+                        confidence < CLICKER_MIN_OCR_CONFIDENCE -> t("Income OCR confidence is too low", "Слишком низкая уверенность OCR")
+                        previous == null -> t("No previous income value", "Нет предыдущего значения дохода")
+                        reading.maximum != previous.maximum -> t("Income maximum changed during the hit", "Максимум дохода изменился после удара")
+                        reading.current <= previous.current -> t("Income has not increased yet", "Доход пока не увеличился")
+                        else -> t("Income progress not confirmed", "Прирост дохода не подтверждён")
+                    }
+                    scheduleClickerScanRetry(reason)
                     return
                 }
 
-                updateClickerCandidate(reading)
-                if (clickerCandidateMatches >= CLICKER_REQUIRED_MATCHES) {
-                    clickerLastConfirmed = reading
-                    clickerCandidate = null
-                    clickerCandidateMatches = 0
-                    clickerReadAttempts = 0
-                    if (reading.current >= reading.maximum) {
-                        finishClicker(
-                            true,
-                            t(
-                                "Income target reached: ${reading.current}/${reading.maximum}. Exit and Claim are still manual.",
-                                "Цель по доходу достигнута: ${reading.current}/${reading.maximum}. Выход и получение награды пока вручную."
-                            )
+                clickerLastConfirmed = reading
+                clickerReadAttempts = 0
+                publishTapState(
+                    true,
+                    t(
+                        "Income increased: ${reading.current}/${reading.maximum}",
+                        "Доход увеличился: ${reading.current}/${reading.maximum}"
+                    )
+                )
+                if (reading.current >= reading.maximum) {
+                    finishClicker(
+                        true,
+                        t(
+                            "Income target reached: ${reading.current}/${reading.maximum}. Exit and Claim are still manual.",
+                            "Цель по доходу достигнута: ${reading.current}/${reading.maximum}. Выход и получение награды пока вручную."
                         )
-                    } else {
-                        startClickerHammer()
-                    }
+                    )
                 } else {
-                    scheduleClickerScanRetry(t("Confirming income increase…", "Подтверждаю прирост дохода…"))
+                    startClickerHammer()
                 }
             }
 
@@ -934,31 +973,29 @@ class OverlayService : Service() {
         }
     }
 
-    private fun updateClickerCandidate(reading: CounterOcr.CounterValue) {
-        if (clickerCandidate == reading) {
-            clickerCandidateMatches += 1
-        } else {
-            clickerCandidate = reading
-            clickerCandidateMatches = 1
-        }
-    }
-
     private fun scheduleClickerScanRetry(reason: String) {
-        val maxAttempts = if (clickerState == ClickerState.CONFIRMING_INCOME) {
-            CLICKER_INITIAL_READ_ATTEMPTS
-        } else {
-            CLICKER_HIT_READ_ATTEMPTS
+        val maxAttempts = when (clickerState) {
+            ClickerState.CONFIRMING_INCOME -> CLICKER_INITIAL_READ_ATTEMPTS
+            ClickerState.VERIFYING_HIT -> CLICKER_HIT_READ_ATTEMPTS
+            else -> 0
         }
         if (clickerReadAttempts >= maxAttempts) {
+            if (clickerState == ClickerState.CONFIRMING_INCOME &&
+                clickerShopAttempts < CLICKER_MAX_SHOP_ATTEMPTS
+            ) {
+                tapShop()
+                return
+            }
+
             val message = if (clickerState == ClickerState.VERIFYING_HIT) {
                 t(
-                    "No confirmed income increase after Hammer. Clicker stopped safely.",
-                    "После удара молотком прирост дохода не подтверждён. Кликер безопасно остановлен."
+                    "No confirmed income increase after Hammer. Stopped safely: $reason",
+                    "После удара Hammer доход не подтвердился. Кликер остановлен: $reason"
                 )
             } else {
                 t(
-                    "Could not confirm the starting income. Clicker stopped: $reason",
-                    "Не удалось подтвердить начальный доход. Кликер остановлен: $reason"
+                    "Shop did not open: income HUD was not detected. $reason",
+                    "Магазин не открылся: счётчик дохода не найден. $reason"
                 )
             }
             finishClicker(false, message)
@@ -966,6 +1003,13 @@ class OverlayService : Service() {
         }
 
         val generation = clickerGeneration
+        publishTapState(
+            true,
+            t(
+                "$reason · retry ${clickerReadAttempts}/$maxAttempts",
+                "$reason · повтор ${clickerReadAttempts}/$maxAttempts"
+            )
+        )
         clickerHandler.postDelayed({
             if (clickerRunning && clickerGeneration == generation) {
                 requestClickerIncomeScan()
@@ -977,14 +1021,17 @@ class OverlayService : Service() {
         if (!clickerRunning) return
         clickerState = ClickerState.HAMMERING
         hideAssistantOverlaysForTap()
-        publishTapState(true, t("Hammer · one verified hit at a time", "Молоток · по одному подтверждённому удару"))
+        publishTapState(
+            true,
+            t("Hammer · one hit, then check income", "Hammer · один удар, затем проверка дохода")
+        )
         dispatchClickerEndpoint(TapEndpoint.HAMMER) {
             if (!clickerRunning) return@dispatchClickerEndpoint
             clickerState = ClickerState.VERIFYING_HIT
-            clickerCandidate = null
-            clickerCandidateMatches = 0
             clickerReadAttempts = 0
-            restorePanelAfterTap(t("Checking income increase…", "Проверяю прирост дохода…"))
+            restorePanelAfterTap(
+                t("Checking income increase…", "Проверяю увеличение дохода…")
+            )
             requestClickerIncomeScan()
         }
     }
@@ -1001,8 +1048,7 @@ class OverlayService : Service() {
         clickerAwaitingOcr = false
         clickerScanTimeout?.let { clickerHandler.removeCallbacks(it) }
         clickerScanTimeout = null
-        clickerCandidate = null
-        clickerCandidateMatches = 0
+        clickerLastConfirmed = null
         prefs.edit().putBoolean("clicker_last_result_success", success).apply()
         TapAccessibilityService.stopPoints()
         publishTapState(false, message)

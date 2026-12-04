@@ -7,7 +7,7 @@ HHT Mobile provides an on-screen control panel, user-approved screen capture, lo
 ## Current status — 2026-12-03
 
 - **Android package:** `com.m1stor.hhtmobile.debug`
-- **Version:** `0.1.3-prototype` (`versionCode = 4`; debug version name has the `-debug` suffix)
+- **Version:** `0.1.4-prototype` (`versionCode = 5`; debug version name has the `-debug` suffix)
 - **Latest validated CI build:** Android prototype APK, run **#284**, commit `287d02bbea0a28ee3a8823721c79f8df9acc6b1b`
 - **CI result:** run #284 unit tests, APK build, persistent signing-certificate verification, and artifact upload all passed
 - **Physical-device OCR:** confirmed working when the Android capture picker is set to capture the game as an **app/window**, not the entire display
@@ -61,7 +61,7 @@ The two screenshots in the latest device test are the current reference examples
 
 When the game leaves the event menu, the last confirmed energy value is retained. The test panel showed `538/700` retained while the income gameplay screen was active.
 
-The confidence score is Tesseract's `meanConfidence()` value on a 0–100 scale. The clicker rejects readings below 8 and requires two matching parsed values. The observed `0/2100` sample had confidence 11 and remains acceptable only because the value must also be confirmed by a second reading.
+The confidence score is Tesseract's `meanConfidence()` value on a 0–100 scale. The clicker rejects readings below 8. The observed `0/2100` sample had confidence 11 and is accepted when the parsed ratio is valid; unchanged or contradictory reads are retried rather than treated as immediate failure.
 
 ## OCR engine and image processing
 
@@ -118,7 +118,7 @@ Income-specific rules:
 - Parse the income crop separately from energy.
 - Reject impossible values where current exceeds maximum.
 - A missing income row on the event-menu screen is expected and should not be treated as a failed gameplay read.
-- The P1 clicker applies an 8/100 minimum confidence and two matching readings before and after each Hammer tap.
+- The P1 clicker applies an 8/100 minimum confidence. A valid baseline read is accepted once; after Hammer, the clicker requires a monotonic increase with the same maximum and retries transient mismatches.
 
 ### OCR diagnostics
 
@@ -209,14 +209,14 @@ The floating panel provides three endpoint tools: edit the built-in profile, tes
 
 The P1 clicker currently performs:
 
-1. Require active screen capture and a confirmed energy reading from the Owner Selection event menu.
-2. Require the Accessibility tap service to be enabled and connected.
-3. Tap **Shop** and wait **3,000 ms** after Android's gesture callback for the game's approximately three-second countdown.
-4. Force an income-only OCR frame, bypassing the normal 7-second idle interval and the energy crop.
-5. Require two matching, valid income readings. The current minimum accepted Tesseract confidence is 8/100; the known `0/2100` sample scored 11 and is accepted only with the second matching read.
-6. Tap **Hammer** once, wait **1,400 ms** for the game animation, then force another income-only read.
-7. Require the income to increase and confirm the new value with two matching readings before another Hammer tap.
-8. Stop at the income target, or stop safely on invalid/low-confidence OCR, a changed maximum, a backwards value, a tap failure, timeout, or repeated lack of progress.
+1. Require active screen capture and the Accessibility tap service to be enabled and connected. The user starts it from the Owner Selection event menu.
+2. Tap **Shop** first. The tap service waits **3,000 ms** after the gesture for the game's countdown to finish.
+3. Force an income-only OCR frame, bypassing the normal 7-second idle interval and energy crop. A valid income ratio is the proof that the shop opened.
+4. If the income HUD is absent after three forced OCR attempts, retry Shop once. If it is still absent after the second attempt, stop instead of continuing blindly.
+5. Accept one valid baseline income reading with Tesseract confidence ≥8/100. The observed `0/2100` sample scored 11.
+6. Tap **Hammer** once. The tap service waits **1,400 ms** for the animation and then the clicker requests a fresh income-only read.
+7. Accept the first valid monotonic increase with the same maximum. If the reading is unchanged, lower, invalid, or low-confidence, retry the OCR read up to eight times before stopping. No further Hammer tap is sent until the income increase is observed.
+8. Stop at the income target, or stop safely on tap failure, capture loss, or exhausted OCR retries.
 
 The floating panel's **Stop clicker** control interrupts the loop. The main HHT **ON/OFF** switch also stops the clicker and screen capture. OCR has no separate Pause or Stop controls; while capture is enabled, idle OCR runs every **7 seconds**.
 
@@ -269,13 +269,15 @@ P0 validation completed on the user's device on 2026-12-03:
 ### P1 — Guarded clicker — implemented
 
 - Main app home has one large HHT ON/OFF button, without the old Scan once, Stop capture, Exit HHT, module, or settings controls.
-- A reminder asks the user to choose the NTE app window in Android's capture picker, not the entire display.
+- A high-contrast amber warning card prominently tells the user to select the Neverness to Everness app window and not the entire screen.
 - Idle OCR runs in the background once every **7 seconds**. There are no scan Pause/Stop buttons; switching HHT off ends capture.
 - The floating panel shows counter status, endpoint editing/testing, and a guarded clicker Start/Stop control.
-- The clicker waits 3,000 ms after Shop for the game's startup countdown, then confirms income with two OCR readings.
-- It taps Hammer one time, waits 1,400 ms for the animation, then forces a fresh income-only scan.
-- It requires the income to increase and confirms the new value twice before sending another Hammer tap.
-- It stops at the income target or on uncertain/contradictory OCR or repeated lack of progress.
+- Shop is always the first tap after the user starts the clicker. The clicker no longer blocks Shop on the energy-confirmation flag; the user must start from the Owner Selection event menu.
+- The tap service waits 3,000 ms after Shop for the game's startup countdown. The presence of a valid income ratio confirms that the shop opened.
+- If the income HUD is not detected after three forced OCR attempts, the clicker retries Shop once; if the HUD still does not appear, it stops.
+- It accepts one valid baseline income reading (confidence ≥8) instead of requiring two identical reads.
+- After each Hammer tap, the tap service waits 1,400 ms for the animation. The clicker accepts the first valid monotonic income increase with the same maximum.
+- Unchanged, lower, invalid, or low-confidence readings are treated as transient and retried up to eight times before stopping. The clicker never sends the next Hammer tap until income has increased.
 - It does not yet tap Exit or Claim. Those are P2.
 
 ### P2 — Owner Selection state machine — next

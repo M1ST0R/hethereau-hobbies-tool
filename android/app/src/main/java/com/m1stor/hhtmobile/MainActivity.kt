@@ -3,6 +3,7 @@ package com.m1stor.hhtmobile
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -101,15 +102,39 @@ class MainActivity : Activity() {
             }
         )
 
-        text(
-            root,
-            s(
-                "When Android asks what to share, choose the Neverness to Everness app window — not the entire screen.",
-                "Когда Android спросит, что захватить, выбери окно приложения Neverness to Everness (NTE), а не весь экран."
-            ),
-            12,
-            "#9EADBF",
-            16
+        val captureNotice = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(255, 195, 65))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(2), Color.rgb(239, 125, 0))
+            }
+            elevation = dp(5).toFloat()
+        }
+        captureNotice.addView(TextView(this).apply {
+            text = s("⚠ IMPORTANT · SELECT NTE", "⚠ ВАЖНО · ВЫБИРАЙ NTE")
+            textSize = 17f
+            typeface = android.graphics.Typeface.create("sans-serif-black", 0)
+            setTextColor(Color.rgb(45, 28, 0))
+        })
+        captureNotice.addView(TextView(this).apply {
+            text = s(
+                "In Android's capture picker, select Neverness to Everness (app window). Do NOT select Entire screen.",
+                "В окне выбора захвата Android выбери Neverness to Everness (приложение / окно). НЕ выбирай «Весь экран»."
+            )
+            textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(45, 28, 0))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(6)
+        })
+        root.addView(
+            captureNotice,
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(22)
+            }
         )
         setScreenContent()
     }
