@@ -10,6 +10,7 @@ package com.m1stor.hhtmobile.capture
  */
 object ClickerVisitorRetryPolicy {
     const val MAX_NO_PROGRESS_RETRIES = 12
+    const val RETRY_HAMMER_BATCH_SIZE = 3
 
     fun retryDelayMs(retry: Int): Long {
         require(retry in 1..MAX_NO_PROGRESS_RETRIES) {
