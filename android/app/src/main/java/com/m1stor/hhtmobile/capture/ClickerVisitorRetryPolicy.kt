@@ -9,14 +9,14 @@ package com.m1stor.hhtmobile.capture
  * retry later in case the next visitor has arrived.
  */
 object ClickerVisitorRetryPolicy {
-    const val MAX_NO_PROGRESS_RETRIES = 3
+    const val MAX_NO_PROGRESS_RETRIES = 6
 
     fun retryDelayMs(retry: Int): Long {
         require(retry in 1..MAX_NO_PROGRESS_RETRIES) {
             "retry must be between 1 and $MAX_NO_PROGRESS_RETRIES"
         }
         return when (retry) {
-            in 1..2 -> 1_500L
+            in 1..3 -> 1_500L
             else -> 2_000L
         }
     }
