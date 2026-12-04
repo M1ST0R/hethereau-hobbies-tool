@@ -10,6 +10,8 @@ from hht_ocr import (
     select_ratio_candidate,
     should_enter_precision_mode,
     visual_change_ratio,
+    is_supported_aspect_ratio,
+    ASPECT_RATIO_TOLERANCE,
 )
 
 
@@ -125,3 +127,32 @@ class VisualRewardChangeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class SupportedAspectRatioTests(unittest.TestCase):
+    def test_common_16_by_9_client_sizes_are_supported(self):
+        for width, height in ((1600, 900), (1920, 1080), (2560, 1440)):
+            with self.subTest(size=(width, height)):
+                self.assertTrue(is_supported_aspect_ratio(width, height))
+
+    def test_small_deviation_within_two_percent_is_supported(self):
+        self.assertTrue(is_supported_aspect_ratio(1600, 916))
+        self.assertTrue(is_supported_aspect_ratio(1600, 884))
+
+    def test_deviation_above_two_percent_is_rejected(self):
+        self.assertFalse(is_supported_aspect_ratio(1600, 920))
+        self.assertFalse(is_supported_aspect_ratio(1600, 880))
+        self.assertFalse(is_supported_aspect_ratio(1600, 1000))
+
+    def test_invalid_dimensions_are_rejected(self):
+        for width, height in ((0, 900), (1600, 0), (-1, 900), (1600, -1)):
+            with self.subTest(size=(width, height)):
+                self.assertFalse(is_supported_aspect_ratio(width, height))
+
+    def test_negative_tolerance_is_rejected(self):
+        with self.assertRaises(ValueError):
+            is_supported_aspect_ratio(1600, 900, tolerance=-0.01)
+
+    def test_default_tolerance_is_two_percent(self):
+        self.assertEqual(ASPECT_RATIO_TOLERANCE, 0.02)

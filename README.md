@@ -53,7 +53,7 @@
 | **Platforms** | Windows 10/11 x64 · Linux x86_64 (X11) · Android 8.0+ |
 | **Interface** | English · Русский |
 | **Themes** | Light · Dark |
-| **Automation** | OCR + window-bound input |
+| **Automation** | OCR + global PyAutoGUI mouse / keyboard input |
 | **Hotkeys** | Capture any key or modifier combination (defaults: INS / DEL) |
 
 ## Interface technology
@@ -62,7 +62,7 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 
 ## Features
 
-- **Game-aware automation** — attaches to the `HTGame.exe` window and calculates clicks relative to its client area.
+- **Game-aware automation** — locates `HTGame.exe` and calculates target positions relative to its client area. Input is sent through PyAutoGUI to the active desktop: HHT moves the real cursor and brings the game to the foreground before clicks.
 - **Owner's Selection module** — opens the event shop, taps the hammer, tracks income, claims the challenge reward, checks energy, and repeats while possible.
 - **Adaptive income target** — reads the target shown by the current level; no hard-coded 1100 / 1900 level table.
 - **OCR validation** — separates the changing yellow income from the static white target and confirms readings before acting.
@@ -76,6 +76,13 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 - **Material Symbols Outlined** — official SVG glyphs bundled locally and tinted for the active theme. No remote font requests.
 - **UI font:** Montserrat Variable is bundled locally for consistent rendering on Windows and Linux. It is distributed under the SIL Open Font License 1.1; see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 - **Windows elevation** — the Windows build requests Administrator privileges through UAC so HHT can send input to an elevated game process.
+
+## Limitations
+
+- The desktop game client must use **16:9** geometry (±2% tolerance). Other client aspect ratios block automation.
+- Input is global, not window-bound. While automation runs, the real mouse cursor and desktop focus are used by HHT; avoid using the mouse or keyboard in other applications.
+- Start / pause and stop shortcuts are global. The defaults are **INS / DEL** and can be changed in **Settings** to avoid conflicts with other applications.
+- Automated gameplay may be subject to NTE's rules. Check the current game rules and use automation at your own risk; this project makes no claim that automated play is permitted.
 
 ## Downloads
 

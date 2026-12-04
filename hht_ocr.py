@@ -3,6 +3,26 @@
 import re
 
 
+ASPECT_RATIO_TOLERANCE = 0.02
+REFERENCE_ASPECT_RATIO = 16 / 9
+
+
+def is_supported_aspect_ratio(
+    width: int,
+    height: int,
+    *,
+    tolerance: float = ASPECT_RATIO_TOLERANCE,
+) -> bool:
+    """Return whether a client area is within tolerance of a 16:9 aspect ratio."""
+    if tolerance < 0:
+        raise ValueError("tolerance must be non-negative")
+    if width <= 0 or height <= 0:
+        return False
+    actual_ratio = width / height
+    relative_deviation = abs(actual_ratio / REFERENCE_ASPECT_RATIO - 1.0)
+    return relative_deviation <= tolerance
+
+
 def parse_ratio_text(
     raw: str,
     *,

@@ -18,6 +18,8 @@ from PIL import Image, ImageOps, ImageGrab, ImageDraw
 from hht_core import APP_TITLE, MAX_LOG_ENTRIES
 from hht_hotkeys import is_valid_hotkey
 from hht_ocr import (
+    ASPECT_RATIO_TOLERANCE,
+    is_supported_aspect_ratio,
     confirm_income_pair,
     parse_ratio_text,
     select_ratio_candidate,
@@ -241,6 +243,7 @@ EN_TRANSLATIONS = {
     "Ручной OCR пропущен: на текущем переходном экране нет нужных счётчиков.": "Manual OCR skipped: required counters are not visible on this transition screen.",
     "Проверяю {counter_name} по двум независимым снимкам": "Checking {counter_name} using two independent screenshots",
     "ОШИБКА СИНХРОНИЗАЦИИ": "SYNC ERROR",
+    "НЕПОДДЕРЖИВАЕМАЯ ГЕОМЕТРИЯ": "UNSUPPORTED GAME WINDOW GEOMETRY",
     "Счётчики не удалось подтвердить": "Counters could not be confirmed",
     "СКАНИРОВАНИЕ ЗАВЕРШЕНО": "SCAN COMPLETE",
     "Ошибка сканирования состояния: {type(exc).__name__}: {exc}": "State scan error: {type(exc).__name__}: {exc}",
@@ -459,6 +462,8 @@ class AutomationEngine:
             (r"Для следующего цикла нужно не менее (\d+) энергии\.", r"At least \1 energy is required for the next cycle."),
             (r"Привязано окно HTGame\.exe, PID (\d+), область (\d+)×(\d+)\.", r"Attached to HTGame.exe, PID \1, client area \2×\3."),
             (r"HTGame\.exe не найден", r"HTGame.exe not found"),
+            (r"Требуется клиентская область 16:9 \(допуск ±(\\d+(?:\\.\\d+)?)%\)\. Фактический размер: (\\d+)×(\\d+)\.", r"Requires a 16:9 game client area (±\\1% tolerance). Actual size: \\2×\\3."),
+            (r"Клиентская область (\\d+)×(\\d+) не соответствует 16:9 ±(\\d+(?:\\.\\d+)?)%\.", r"Game client area \\1×\\2 does not match 16:9 ±\\3%."),
         )
         for pattern, replacement in patterns:
             if re.search(pattern, text):
@@ -999,6 +1004,7 @@ class AutomationEngine:
         if captured is None:
             captured = self._capture_client_image()
         client_image, hwnd, client_w, client_h = captured
+        self._require_supported_client_geometry(client_w, client_h)
         x, y, width, height = region
         sx, sy = client_w / REFERENCE_WIDTH, client_h / REFERENCE_HEIGHT
         left = max(0, round(x * sx))
@@ -1524,10 +1530,19 @@ class AutomationEngine:
 
     # ----------------------------- AUTOMATION -------------------------------
 
+    @staticmethod
+    def _require_supported_client_geometry(client_w: int, client_h: int) -> None:
+        if not is_supported_aspect_ratio(client_w, client_h):
+            raise RuntimeError(
+                f"Клиентская область {client_w}×{client_h} не соответствует "
+                f"16:9 ±{ASPECT_RATIO_TOLERANCE:.0%}%. "
+            )
+
     def _point(self, name):
         if name not in DEFAULT_POINTS:
             raise ValueError(f"Неизвестная точка клика: {name}")
         hwnd, _, _, client_w, client_h = self._client_geometry()
+        self._require_supported_client_geometry(client_w, client_h)
         reference_x, reference_y = DEFAULT_POINTS[name]
         x = round(reference_x * client_w / REFERENCE_WIDTH)
         y = round(reference_y * client_h / REFERENCE_HEIGHT)
@@ -1594,6 +1609,7 @@ class AutomationEngine:
             return
         try:
             frame, _, client_w, client_h = self._capture_client_image()
+            self._require_supported_client_geometry(client_w, client_h)
             reference_x, reference_y = DEFAULT_POINTS["Молоток"]
             target_x = round(reference_x * client_w / REFERENCE_WIDTH)
             target_y = round(reference_y * client_h / REFERENCE_HEIGHT)
@@ -1695,6 +1711,7 @@ class AutomationEngine:
         """Claim the reward with a deliberate press and verify the button changes."""
         try:
             before, _, client_w, client_h = self._capture_client_image(ensure_focus=True)
+            self._require_supported_client_geometry(client_w, client_h)
             scale_x, scale_y = client_w / REFERENCE_WIDTH, client_h / REFERENCE_HEIGHT
             point_x, point_y = DEFAULT_POINTS["Получить"]
             center_x, center_y = round(point_x * scale_x), round(point_y * scale_y)
@@ -1825,8 +1842,17 @@ class AutomationEngine:
         self._hammer_debug_saved = False
         try:
             hwnd = self._get_game_hwnd()
-            self._bring_game_to_front()
             _, _, _, client_w, client_h = self._client_geometry()
+            if not is_supported_aspect_ratio(client_w, client_h):
+                detail = (
+                    f"Требуется клиентская область 16:9 (допуск ±{ASPECT_RATIO_TOLERANCE:.0%}). "
+                    f"Фактический размер: {client_w}×{client_h}."
+                )
+                self.set_status("НЕПОДДЕРЖИВАЕМАЯ ГЕОМЕТРИЯ", detail)
+                self.log(f"Автоматизация не запущена: {detail}")
+                return
+
+            self._bring_game_to_front()
             self.log(f"Окно подключено: HWND={hwnd}, область {client_w}×{client_h}.")
 
             energy_ocr_failures = 0
