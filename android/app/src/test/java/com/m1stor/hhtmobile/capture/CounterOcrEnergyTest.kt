@@ -2,6 +2,8 @@ package com.m1stor.hhtmobile.capture
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CounterOcrEnergyTest {
@@ -64,6 +66,27 @@ class CounterOcrEnergyTest {
     @Test
     fun rejectsImplausiblyLargeIncomeOvershoot() {
         assertNull(CounterOcr.parseIncome("9000/2100"))
+    }
+
+
+    @Test
+    fun detectsTruncatedNumeratorAsSuspiciousRegression() {
+        assertTrue(
+            CounterOcr.isSuspiciousRegression(
+                CounterOcr.CounterValue(2_270, 1_900),
+                CounterOcr.CounterValue(270, 1_900)
+            )
+        )
+    }
+
+    @Test
+    fun doesNotFlagSmallIncomeFluctuationAsRegression() {
+        assertFalse(
+            CounterOcr.isSuspiciousRegression(
+                CounterOcr.CounterValue(2_270, 1_900),
+                CounterOcr.CounterValue(2_265, 1_900)
+            )
+        )
     }
 
     @Test
