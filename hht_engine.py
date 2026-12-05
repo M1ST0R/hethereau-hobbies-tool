@@ -119,6 +119,11 @@ CLAIM_COST = 24
 SHOP_COST_MAX = 8
 MAX_ENERGY_OCR_FAILURES = 8
 
+
+def has_energy_to_start(energy: int | None) -> bool:
+    """Only an empty energy bar prevents starting another event cycle."""
+    return energy is not None and energy > 0
+
 CLICK_INTERVAL = 0.12  # Reduce dropped hammer inputs caused by overly rapid mouse clicks
 OCR_INTERVAL = 0.55  # One background OCR task at a time.
 SHOP_SETTLE_SECONDS = 1.25
@@ -1704,8 +1709,9 @@ class AutomationEngine:
         # from being accepted as a fresh counter reading.
         lower_plausible = 0
         if minimum_current is not None:
-            regression_tolerance = max(25, round(target * 0.01))
-            lower_plausible = max(0, minimum_current - regression_tolerance)
+            # The counter cannot decrease during one challenge. Prefer retrying
+            # an OCR read over accepting a stale or truncated lower value.
+            lower_plausible = max(0, minimum_current)
         valid_current = [
             item for item in current_candidates
             if lower_plausible <= item[0] <= upper_plausible
@@ -2139,7 +2145,7 @@ class AutomationEngine:
                 if (
                     name == "Магазин"
                     and include_energy
-                    and scan["energy"] <= 0
+                    and not has_energy_to_start(scan["energy"])
                 ):
                     self.worker_error = (
                         "ЭНЕРГИЯ ЗАКОНЧИЛАСЬ",
@@ -2384,7 +2390,7 @@ class AutomationEngine:
                 # challenge baseline. The new screen must be scanned again.
                 self.last_resume_scan = None
                 self.log(f"Запас энергии перед циклом: {energy}/{energy_max}.")
-                if energy <= 0:
+                if not has_energy_to_start(energy):
                     self.log("Энергия закончилась (0). Следующий цикл не запускаю.")
                     self.set_status("ЭНЕРГИЯ ЗАКОНЧИЛАСЬ", f"Осталось {energy}. Новые циклы остановлены.")
                     return
