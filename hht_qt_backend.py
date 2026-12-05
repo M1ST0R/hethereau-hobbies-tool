@@ -207,7 +207,9 @@ class HHTBackend(QObject):
 
     @Slot()
     def copyAllLogs(self) -> None:
-        QGuiApplication.clipboard().setText(self.logsText)
+        with self._lock:
+            text = "\\n".join(self._log_lines)
+        QGuiApplication.clipboard().setText(text)
 
     @Slot()
     def clearLogs(self) -> None:

@@ -12,6 +12,7 @@ import shutil
 import tempfile
 import threading
 import time
+from typing import Any, cast
 from datetime import datetime
 
 import pytesseract
@@ -24,6 +25,13 @@ class _PyAutoGUIUnavailableError(Exception):
 
 pyautogui = None
 PyAutoGUIFailSafeException = _PyAutoGUIUnavailableError
+
+# Optional platform APIs are imported only on their native desktop platforms.
+win32gui: Any = None
+win32process: Any = None
+win32con: Any = None
+X: Any = None
+xdisplay: Any = None
 
 
 def _get_pyautogui():
@@ -388,30 +396,30 @@ class AutomationEngine:
         self.cycle_count = 0
         self.last_ocr_meta = ""
         self.last_ocr_debug_path = ""
-        self.last_ocr_debug_paths = {}
+        self.last_ocr_debug_paths: dict[str, str] = {}
         self.game_screen_context = "outside_event"
         self.stop_event = threading.Event()
         self.pause_event = threading.Event()
         self._state_scan_lock = threading.RLock()
         self._geometry_cache_lock = threading.Lock()
-        self._geometry_cache = None
+        self._geometry_cache: tuple[int, float, tuple[int, int, int, int, int]] | None = None
         self._debug_image_lock = threading.Lock()
         self._last_debug_image_save = 0.0
         self._known_energy_max = None
-        self.worker_thread = None
-        self.active_income_ocr_thread = None
+        self.worker_thread: threading.Thread | None = None
+        self.active_income_ocr_thread: threading.Thread | None = None
         self.hotkey_listener = None
         self.hotkey_lock = threading.Lock()
-        self.last_hotkey_time = {}
-        self.pressed_hotkey_modifiers = set()
+        self.last_hotkey_time: dict[str, float] = {}
+        self.pressed_hotkey_modifiers: set[str] = set()
         self.ignore_hotkey_until = 0.0
         self.rescan_requested = threading.Event()
         self.pause_scan_requested = threading.Event()
-        self.last_pause_scan = None
-        self.last_resume_scan = None
+        self.last_pause_scan: dict[str, Any] | None = None
+        self.last_resume_scan: dict[str, Any] | None = None
         self._stop_scan_lock = threading.Lock()
         self._stop_scan_pending = False
-        self.worker_error = None
+        self.worker_error: tuple[str, str] | None = None
         self.last_scan_error = ""
         self._hammer_debug_saved = False
 
@@ -778,7 +786,7 @@ class AutomationEngine:
         self.pause_event.clear()
         self.pause_scan_requested.clear()
 
-        if not was_running:
+        if worker is None or not was_running:
             self.set_status("ОСТАНОВЛЕНО", "Автоматизация не запущена")
             self.log("Получена команда остановки: активных действий не было.")
             return
@@ -938,7 +946,7 @@ class AutomationEngine:
             return None
 
         wanted = TARGET_EXE.lower()
-        matches = []
+        matches: list[tuple[Any, ...]] = []
 
         if os.name == "nt":
             if win32gui is None or win32process is None:
@@ -1524,6 +1532,10 @@ class AutomationEngine:
         relaxed_pixels = relaxed_mask.load()
         hsv_image = rgb.convert("HSV")
         hsv_pixels = hsv_image.load()
+        assert source_pixels is not None
+        assert yellow_pixels is not None
+        assert relaxed_pixels is not None
+        assert hsv_pixels is not None
 
         for y in range(height):
             for x in range(width):
@@ -1659,7 +1671,7 @@ class AutomationEngine:
 
             numerator_crop = crop.crop((0, 0, round(width * 0.54), height))
             numerator_gray = ImageOps.autocontrast(numerator_crop.convert("L"))
-            low, high = numerator_gray.getextrema()
+            low, high = cast(tuple[int, int], numerator_gray.getextrema())
             cutoff = max(75, min(205, round(low + (high - low) * 0.56)))
             numerator_binary = numerator_gray.point(
                 lambda value: 255 if value >= cutoff else 0
@@ -1845,6 +1857,10 @@ class AutomationEngine:
             income_ok = not include_income or confirmed_income is not None
 
             if energy_ok and income_ok:
+                if include_energy:
+                    assert confirmed_energy is not None
+                if include_income:
+                    assert confirmed_income is not None
                 scan = {
                     "energy": confirmed_energy[0] if include_energy else None,
                     "energy_max": confirmed_energy[1] if include_energy else None,
@@ -2395,10 +2411,10 @@ class AutomationEngine:
                 self.set_status("ФАРМ ДОХОДА", f"Набираю доход до {active_income_target}")
                 if not reached:
                     self.log("Магазин открыт. Начинаю нажимать молоток.")
-                income_thread = None
-                income_result = None
+                income_thread: threading.Thread | None = None
+                income_result: dict[str, Any] | None = None
 
-                def read_income_background(target, output):
+                def read_income_background(target: int, output: dict[str, Any]) -> None:
                     started = self._perf_counter()
                     try:
                         output["result"] = self.read_income(expected_max=target)

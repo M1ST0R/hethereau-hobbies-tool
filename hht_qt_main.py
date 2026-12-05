@@ -17,7 +17,7 @@ from hht_qt_backend import HHTBackend
 def main() -> int:
     if os.name == "nt":
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            getattr(ctypes, "windll").shell32.SetCurrentProcessExplicitAppUserModelID(
                 "M1ST0R.HethereauHobbiesTool"
             )
         except Exception:
@@ -49,7 +49,7 @@ def main() -> int:
         )
     )
     ui_font = QFont(ui_font_family)
-    ui_font.setStyleStrategy(QFont.PreferAntialias)
+    ui_font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     app.setFont(ui_font)
     icon_path = resource_path("assets/app_icon.png")
     if os.path.isfile(icon_path):

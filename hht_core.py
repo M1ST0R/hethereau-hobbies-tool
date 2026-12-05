@@ -53,8 +53,9 @@ def ensure_windows_admin() -> bool:
     """Relaunch with UAC elevation on Windows; no elevation is needed on Linux."""
     if os.name != "nt":
         return True
+    windll = getattr(ctypes, "windll")
     try:
-        if ctypes.windll.shell32.IsUserAnAdmin():
+        if windll.shell32.IsUserAnAdmin():
             return True
     except Exception as exc:
         # Failure to query the token only means the normal UAC relaunch path is attempted.
@@ -74,11 +75,11 @@ def ensure_windows_admin() -> bool:
         working_directory = os.path.dirname(script_path)
 
     try:
-        result = ctypes.windll.shell32.ShellExecuteW(
+        result = windll.shell32.ShellExecuteW(
             None, "runas", executable, parameters, working_directory, 1
         )
     except Exception as exc:
-        ctypes.windll.user32.MessageBoxW(
+        windll.user32.MessageBoxW(
             None,
             f"{APP_TITLE} needs administrator privileges on Windows.\n\n{exc}",
             APP_TITLE,
