@@ -70,9 +70,11 @@ except ImportError:
 
 if os.name == "nt":
     try:
-        import win32gui
-        import win32process
-        import win32con
+        import win32gui as _win32gui
+        import win32process as _win32process
+        import win32con as _win32con
+
+        win32gui, win32process, win32con = _win32gui, _win32process, _win32con
     except ImportError:
         win32gui = win32process = win32con = None
 else:
@@ -1537,8 +1539,8 @@ class AutomationEngine:
 
         for y in range(height):
             for x in range(width):
-                red, green, blue = source_pixels[x, y]
-                hue, saturation, value = hsv_pixels[x, y]
+                red, green, blue = cast(tuple[int, int, int], source_pixels[x, y])
+                hue, saturation, value = cast(tuple[int, int, int], hsv_pixels[x, y])
                 # Original strict mask plus a wider HSV range for amber/yellow
                 # text after antialiasing, scaling or transparency blending.
                 if (
@@ -1860,10 +1862,10 @@ class AutomationEngine:
                 if include_income:
                     assert confirmed_income is not None
                 scan = {
-                    "energy": confirmed_energy[0] if include_energy else None,
-                    "energy_max": confirmed_energy[1] if include_energy else None,
-                    "income": confirmed_income[0] if include_income else None,
-                    "income_max": confirmed_income[1] if include_income else None,
+                    "energy": confirmed_energy[0] if include_energy and confirmed_energy is not None else None,
+                    "energy_max": confirmed_energy[1] if include_energy and confirmed_energy is not None else None,
+                    "income": confirmed_income[0] if include_income and confirmed_income is not None else None,
+                    "income_max": confirmed_income[1] if include_income and confirmed_income is not None else None,
                     "reason": reason,
                 }
                 self.last_scan_error = ""
