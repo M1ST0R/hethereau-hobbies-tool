@@ -34,6 +34,37 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Verify reusable action tag revisions
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          specs=(
+            "actions/checkout v7.0.1"
+            "actions/setup-python v5"
+            "actions/upload-artifact v4"
+            "actions/setup-java v6"
+            "android-actions/setup-android v4"
+            "gradle/actions/setup-gradle v5"
+            "actions/download-artifact v4"
+            "softprops/action-gh-release v3"
+          )
+          {
+            echo "## Verified GitHub Action tag revisions"
+            for spec in "${specs[@]}"; do
+              read -r repository tag <<< "$spec"
+              refs="$(git ls-remote "https://github.com/$repository.git" "refs/tags/$tag" "refs/tags/$tag^{}")"
+              peeled="$(printf '%s\\n' "$refs" | awk -v ref="refs/tags/$tag^{}" '$2 == ref { print $1; exit }')"
+              direct="$(printf '%s\\n' "$refs" | awk -v ref="refs/tags/$tag" '$2 == ref { print $1; exit }')"
+              revision="${peeled:-$direct}"
+              if [[ -z "$revision" ]]; then
+                echo "Could not resolve $repository@$tag" >&2
+                exit 1
+              fi
+              printf '%s@%s %s\\n' "$repository" "$tag" "$revision"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -325,29 +356,6 @@ jobs:
 
       - name: Download and verify Tesseract OCR model
         run: bash android/scripts/download_tesseract_model.sh
-
-      - name: Generate Gradle wrapper and capture model SHA-256
-        working-directory: android
-        run: |
-          set -euo pipefail
-          gradle wrapper --gradle-version 9.6.0 --distribution-type bin
-          distribution_sha256="$(curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256)"
-          distribution_sha256="$(printf '%s' "$distribution_sha256" | tr -d '[:space:]')"
-          echo "distributionSha256Sum=$distribution_sha256" >> gradle/wrapper/gradle-wrapper.properties
-          mkdir -p "$RUNNER_TEMP/hht-gradle-wrapper/gradle/wrapper"
-          cp gradlew gradlew.bat "$RUNNER_TEMP/hht-gradle-wrapper/"
-          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$RUNNER_TEMP/hht-gradle-wrapper/gradle/wrapper/"
-          sha256sum app/src/main/assets/tessdata/eng.traineddata > "$RUNNER_TEMP/hht-gradle-wrapper/eng.traineddata.sha256"
-          cat "$RUNNER_TEMP/hht-gradle-wrapper/eng.traineddata.sha256"
-
-      - name: Upload Gradle wrapper bootstrap
-        uses: actions/upload-artifact@v4
-        with:
-          name: hht-gradle-wrapper-bootstrap
-          path: ${{ runner.temp }}/hht-gradle-wrapper/
-          if-no-files-found: error
-          retention-days: 7
-
 
       - name: Test and assemble Android variants
         working-directory: android
