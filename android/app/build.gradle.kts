@@ -26,7 +26,11 @@ android {
         create("dev") {
             dimension = "distribution"
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-dev"
+            // CI already supplies a unique *-dev.N+sha version. Add the suffix
+            // only for local builds that still use the plain base version.
+            if (!resolvedVersionName.contains("-dev")) {
+                versionNameSuffix = "-dev"
+            }
             buildConfigField("boolean", "IS_DEV_BUILD", "true")
         }
         create("stable") {
