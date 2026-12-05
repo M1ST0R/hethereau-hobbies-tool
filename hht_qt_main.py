@@ -17,7 +17,8 @@ from hht_qt_backend import HHTBackend
 def main() -> int:
     if os.name == "nt":
         try:
-            getattr(ctypes, "windll").shell32.SetCurrentProcessExplicitAppUserModelID(
+            windll = getattr(ctypes, "windll")  # noqa: B009 - only available on Windows
+            windll.shell32.SetCurrentProcessExplicitAppUserModelID(
                 "M1ST0R.HethereauHobbiesTool"
             )
         except Exception:

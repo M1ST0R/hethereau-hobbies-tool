@@ -53,7 +53,7 @@ def ensure_windows_admin() -> bool:
     """Relaunch with UAC elevation on Windows; no elevation is needed on Linux."""
     if os.name != "nt":
         return True
-    windll = getattr(ctypes, "windll")
+    windll = getattr(ctypes, "windll")  # noqa: B009 - only available on Windows
     try:
         if windll.shell32.IsUserAnAdmin():
             return True
