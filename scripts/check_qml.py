@@ -1,114 +1,79 @@
-"""Headless smoke test: compile and instantiate the bundled Qt Quick UI."""
+"""Headless QML smoke test using the real HHTBackend and a fake engine."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
 import sys
+import threading
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
-from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
+import hht_qt_backend
+from hht_qt_backend import HHTBackend
 
-class BackendStub(QObject):
-    statusChanged = Signal()
-    metricsChanged = Signal()
-    windowChanged = Signal()
-    languageChanged = Signal()
-    themeChanged = Signal()
-    logsChanged = Signal()
-    logAdded = Signal(str)
-    logsReset = Signal()
-    runStateChanged = Signal()
-    hotkeysChanged = Signal()
 
-    @Property(str, notify=statusChanged)
-    def status(self): return "READY"
+class FakeAutomationEngine:
+    """Small deterministic engine substitute for the real Qt/QML contract."""
 
-    @Property(str, notify=statusChanged)
-    def stage(self): return "Waiting"
+    def __init__(
+        self,
+        *,
+        on_log=None,
+        on_status=None,
+        on_metric=None,
+        on_window_status=None,
+        on_worker_started=None,
+        on_worker_finished=None,
+    ):
+        self._on_log = on_log or (lambda *_args: None)
+        self._on_status = on_status or (lambda *_args: None)
+        self._on_metric = on_metric or (lambda *_args: None)
+        self._on_window_status = on_window_status or (lambda *_args: None)
+        self._on_worker_started = on_worker_started or (lambda: None)
+        self._on_worker_finished = on_worker_finished or (lambda: None)
+        self.language = "en"
+        self.theme_mode = "dark"
+        self.current_status = "READY"
+        self.current_stage = "Waiting"
+        self.ui_metrics = {"cycles": "0", "energy": "292 / 700", "income": "0 / 1900"}
+        self.toggle_hotkey = "INSERT"
+        self.stop_hotkey = "DELETE"
+        self.worker_thread = None
+        self.pause_event = threading.Event()
+        self.hotkey_lock = threading.RLock()
+        self.pressed_hotkey_modifiers = set()
+        self.hotkey_listener = None
+        self.last_hotkey_time = {}
+        self.ignore_hotkey_until = 0.0
+        self.closed = False
+        self.stop_event = threading.Event()
+        self.log_history = []
 
-    @Property(str, notify=metricsChanged)
-    def cycles(self): return "0"
+    def tr(self, value):
+        return value
 
-    @Property(str, notify=metricsChanged)
-    def energy(self): return "292 / 700"
+    def refresh_game_window(self, silent=True):
+        self._on_window_status("HTGame.exe · 1600 × 900", True)
+        return 101
 
-    @Property(str, notify=metricsChanged)
-    def income(self): return "0 / 1900"
+    def log(self, message):
+        self.log_history.append(("14:00:00", message))
+        self._on_log("14:00:00", message)
 
-    @Property(str, notify=windowChanged)
-    def windowStatus(self): return "HTGame.exe · 1600 × 900"
+    def log_history_snapshot(self):
+        return list(self.log_history)
 
-    @Property(bool, notify=windowChanged)
-    def gameConnected(self): return True
+    def clear_log_history(self):
+        self.log_history.clear()
 
-    @Property(bool, notify=runStateChanged)
-    def running(self): return False
-
-    @Property(bool, notify=runStateChanged)
-    def paused(self): return False
-
-    @Property(str, notify=languageChanged)
-    def language(self): return "en"
-
-    @Property(str, notify=themeChanged)
-    def theme(self): return "dark"
-
-    @Property(str, notify=hotkeysChanged)
-    def toggleHotkey(self): return "F6"
-
-    @Property(str, notify=hotkeysChanged)
-    def stopHotkey(self): return "F7"
-
-    @Property(str, constant=True)
-    def version(self): return "0.3.0-dev.test"
-
-    @Property(str, constant=True)
-    def channel(self): return "dev"
-
-    @Property(str, notify=logsChanged)
-    def logsText(self): return "14:00:00  ·  QML smoke test"
-
-    @Property(int, notify=logsChanged)
-    def logCount(self): return 1
-
-    @Slot()
-    def toggleRunPause(self): pass
-
-    @Slot()
-    def stop(self): pass
-
-    @Slot()
-    def scanState(self): pass
-
-    @Slot()
-    def refreshGameWindow(self): pass
-
-    @Slot()
-    def copyAllLogs(self): pass
-
-    @Slot()
-    def clearLogs(self): pass
-
-    @Slot(str)
-    def setLanguage(self, _language): pass
-
-    @Slot(str)
-    def setTheme(self, _theme): pass
-
-    @Slot(str, str)
-    def setHotkeys(self, _toggle, _stop): pass
-
-    @Slot(str, int, str, int)
-    def captureHotkey(self, _action, _key, _text, _modifiers): pass
-
-    @Slot(str)
-    def openUrl(self, _url): pass
+    def _save_preferences(self):
+        pass
 
 
 def main() -> int:
@@ -137,8 +102,14 @@ def main() -> int:
         print("QML smoke test failed: missing Material Symbols: " + ", ".join(missing_icons), file=sys.stderr)
         return 1
 
+    # Exercise the production QObject, properties, signals and slots. Only the
+    # platform-dependent automation engine is replaced with a deterministic fake.
+    hht_qt_backend.AutomationEngine = FakeAutomationEngine
+    HHTBackend._start_hotkeys = lambda self: None
+    backend = HHTBackend()
+
     engine = QQmlApplicationEngine()
-    engine.rootContext().setContextProperty("backend", BackendStub())
+    engine.rootContext().setContextProperty("backend", backend)
 
     qml_file = root / "qml" / "Main.qml"
     engine.load(QUrl.fromLocalFile(str(qml_file)))
@@ -147,7 +118,8 @@ def main() -> int:
         print("QML smoke test failed: no root object was created.", file=sys.stderr)
         return 1
 
-    print("QML smoke test passed: Main.qml loaded and created an ApplicationWindow.")
+    print("QML smoke test passed: Main.qml loaded with the production HHTBackend and a fake engine.")
+    backend.core.closed = True
     return 0
 
 
