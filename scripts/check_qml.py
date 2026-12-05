@@ -7,6 +7,10 @@ from pathlib import Path
 import sys
 import threading
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
@@ -78,7 +82,7 @@ class FakeAutomationEngine:
 
 def main() -> int:
     app = QGuiApplication(sys.argv[:1])
-    root = Path(__file__).resolve().parents[1]
+    root = ROOT
     font_path = root / "assets" / "fonts" / "Montserrat[wght].ttf"
     font_id = QFontDatabase.addApplicationFont(str(font_path)) if font_path.is_file() else -1
     font_families = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
