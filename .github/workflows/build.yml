@@ -254,7 +254,7 @@ jobs:
             VERSION="$RELEASE_VERSION"
             CHANNEL="release"
           else
-            BASE_VERSION="$(tr -d '[:space:]' < ../VERSION)"
+            BASE_VERSION="$(tr -d '[:space:]' < VERSION)"
             VERSION="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}+${GITHUB_SHA:0:7}"
           fi
 
