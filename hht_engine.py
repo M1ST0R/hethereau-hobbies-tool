@@ -42,7 +42,7 @@ def _get_pyautogui():
     return pyautogui
 
 from hht_core import APP_TITLE, MAX_LOG_ENTRIES
-from hht_hotkeys import build_hotkey, is_valid_hotkey, parse_hotkey
+from hht_hotkeys import build_hotkey, parse_hotkey
 from hht_ocr import (
     ASPECT_RATIO_TOLERANCE,
     is_supported_aspect_ratio,
