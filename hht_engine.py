@@ -332,6 +332,8 @@ class AutomationEngine:
         self.log_history: list[tuple[str, str]] = []
         self.closed = False
         self._preferences_lock = threading.RLock()
+        self._log_lock = threading.RLock()
+        self._worker_lock = threading.RLock()
 
         self.language = self._load_language()
         self.theme_mode = self._load_theme()
@@ -402,9 +404,21 @@ class AutomationEngine:
 
     def log(self, message: str) -> None:
         stamp = datetime.now().strftime("%H:%M:%S")
-        self.log_history.append((stamp, message))
-        self.log_history = self.log_history[-MAX_LOG_ENTRIES:]
+        with self._log_lock:
+            self.log_history.append((stamp, message))
+            overflow = len(self.log_history) - MAX_LOG_ENTRIES
+            if overflow > 0:
+                del self.log_history[:overflow]
         self._on_log(stamp, message)
+
+    def clear_log_history(self) -> None:
+        """Clear the engine-owned history without racing concurrent log writers."""
+        with self._log_lock:
+            self.log_history.clear()
+
+    def log_history_snapshot(self) -> list[tuple[str, str]]:
+        with self._log_lock:
+            return list(self.log_history)
 
     def set_status(self, status: str, stage: str | None = None) -> None:
         self.current_status = status
@@ -590,7 +604,13 @@ class AutomationEngine:
             return text
         return translated
 
-    def toggle_run_pause(self):
+    def toggle_run_pause(self) -> None:
+        # Serialize UI and global-hotkey calls so two nearly simultaneous starts
+        # cannot both observe an empty worker slot and create separate workers.
+        with self._worker_lock:
+            self._toggle_run_pause_locked()
+
+    def _toggle_run_pause_locked(self) -> None:
         if self._stop_scan_pending:
             self.log("Дождись завершения контрольного сканирования после остановки.")
             return

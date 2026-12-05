@@ -202,7 +202,7 @@ class HHTBackend(QObject):
     def clearLogs(self) -> None:
         with self._lock:
             self._log_lines.clear()
-            self.core.log_history.clear()
+        self.core.clear_log_history()
         self.logsReset.emit()
         self.logsChanged.emit()
 
@@ -220,7 +220,7 @@ class HHTBackend(QObject):
         with self._lock:
             self._log_lines = [
                 f"{stamp}  ·  {self.core.tr(message)}"
-                for stamp, message in self.core.log_history
+                for stamp, message in self.core.log_history_snapshot()
             ][-MAX_LOG_ENTRIES:]
         self.logsReset.emit()
         self.logsChanged.emit()
