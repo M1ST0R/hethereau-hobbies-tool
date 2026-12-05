@@ -155,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m coverage run --branch --source=hht_engine -m unittest discover -s tests -v
-          python -m coverage report --show-missing --fail-under=28
+          python -m coverage report --show-missing --fail-under=35
           python -m coverage xml -o coverage.xml
 
       - name: Upload engine coverage report
