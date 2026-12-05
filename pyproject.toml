@@ -1,0 +1,40 @@
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = [
+    ".venv",
+    "android/.gradle",
+    "build",
+    "dist",
+]
+
+[tool.ruff.lint]
+select = ["F", "B", "E9", "BLE001"]
+
+# BLE001 is reported separately in CI with --exit-zero until the existing
+# broad exception handlers have been reviewed. The remaining selected rules
+# are blocking.
+
+[tool.mypy]
+python_version = "3.10"
+files = [
+    "hht_core.py",
+    "hht_engine.py",
+    "hht_ocr.py",
+    "hht_hotkeys.py",
+    "hht_qt_backend.py",
+    "hht_qt_main.py",
+]
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["hht_engine"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
