@@ -119,6 +119,7 @@ ApplicationWindow {
 
         function onHotkeysChanged() {
             root.activeHotkeyCapture = ""
+            backend.setHotkeyCaptureActive(false)
         }
 
         function onLogsChanged() {
@@ -1276,6 +1277,7 @@ ApplicationWindow {
                                                 : root.prettyHotkey(backend.toggleHotkey)
                                             onClicked: {
                                                 root.activeHotkeyCapture = "toggle"
+                                                backend.setHotkeyCaptureActive(true)
                                                 forceActiveFocus()
                                             }
                                             Keys.priority: Keys.BeforeItem
@@ -1343,6 +1345,7 @@ ApplicationWindow {
                                                 : root.prettyHotkey(backend.stopHotkey)
                                             onClicked: {
                                                 root.activeHotkeyCapture = "stop"
+                                                backend.setHotkeyCaptureActive(true)
                                                 forceActiveFocus()
                                             }
                                             Keys.priority: Keys.BeforeItem
