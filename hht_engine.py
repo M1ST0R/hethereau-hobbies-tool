@@ -645,6 +645,7 @@ class AutomationEngine:
             (r"^Поддерживаются Windows и Linux с X11\. Wayland-only не поддерживается\.$", r"Windows and Linux with X11 are supported. Wayland-only sessions are not supported."),
             (r"^Ошибка сканирования состояния: (.*): (.*)$", r"State scan error: \1: \2"),
             (r"^Не удалось проверить нажатие «Получить»: (.*)$", r"Could not verify the “Claim” button press: \1"),
+            (r"^Не удалось подготовить снимок кнопки: (.*)$", r"Could not prepare the reward-button capture: \1"),
             (r"^Не удалось подтвердить энергию: (.*)\. Попытка (\d+)/(\d+)\.$", r"Could not confirm energy: \1. Attempt \2/\3."),
             (r"^Молоток не нажимаю: начальные значения не подтверждены\.$", r"Hammer will not be used: initial values were not confirmed."),
             (r"^Целевой доход уже достигнут\. Дополнительные клики не нужны\.$", r"Target income has already been reached. No additional clicks are needed."),
@@ -910,6 +911,7 @@ class AutomationEngine:
                 attempts=2,
             )
         except Exception as exc:
+            # Keep the error for the status/log message below; the pause loop remains safe.
             self.last_scan_error = f"{type(exc).__name__}: {exc}"
             scan = None
 
@@ -1482,6 +1484,7 @@ class AutomationEngine:
                     timeout=1.8,
                 ).strip()
             except Exception as exc:
+                # Record the failed Tesseract pass and continue through alternate preprocessing modes.
                 diagnostics.append(f"{label}=ошибка {type(exc).__name__}")
                 continue
 
@@ -1579,6 +1582,7 @@ class AutomationEngine:
                             timeout=1.2,
                         ).strip()
                     except Exception as exc:
+                        # Keep per-pass OCR failures in the diagnostic result; other PSMs may still succeed.
                         diagnostics.append(f"{method}/psm{psm}=ошибка {type(exc).__name__}")
                         continue
 
@@ -2184,6 +2188,7 @@ class AutomationEngine:
                 "ОШИБКА ПРОВЕРКИ НАГРАДЫ",
                 f"Не удалось подготовить снимок кнопки: {exc}",
             )
+            self.log(f"Не удалось подготовить снимок кнопки: {exc}")
             self.set_status(*self.worker_error)
             self.stop_event.set()
             return False
@@ -2422,6 +2427,7 @@ class AutomationEngine:
                     try:
                         output["result"] = self.read_income(expected_max=target)
                     except Exception as exc:
+                        # Transfer the worker exception to the main loop, which formats the OCR failure.
                         output["error"] = exc
                     finally:
                         output["elapsed_ms"] = (self._perf_counter() - started) * 1000
