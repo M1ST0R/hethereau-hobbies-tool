@@ -114,9 +114,27 @@ def main() -> int:
 
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
+    qml_warnings: list[str] = []
+
+    def collect_qml_warnings(errors) -> None:
+        qml_warnings.extend(error.toString() for error in errors)
+
+    engine.warnings.connect(collect_qml_warnings)
 
     qml_file = root / "qml" / "Main.qml"
     engine.load(QUrl.fromLocalFile(str(qml_file)))
+
+    runtime_errors = [
+        warning for warning in qml_warnings
+        if "ReferenceError" in warning or "TypeError" in warning
+    ]
+    if runtime_errors:
+        print(
+            "QML smoke test failed: runtime binding errors:\\n"
+            + "\\n".join(runtime_errors),
+            file=sys.stderr,
+        )
+        return 1
 
     if not engine.rootObjects():
         print("QML smoke test failed: no root object was created.", file=sys.stderr)

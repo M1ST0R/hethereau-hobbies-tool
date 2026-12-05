@@ -1431,23 +1431,23 @@ ApplicationWindow {
                             }
 
                             RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: root.tr(modelData.ru, modelData.en)
-                                                    color: mutedColor
-                                                    font.pixelSize: 11
-                                                    font.bold: true
-                                                    font.letterSpacing: 1.0
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Image {
-                                                    source: root.iconPath(modelData.icon)
-                                                    sourceSize: Qt.size(80, 80)
-                                                    mipmap: true
-                                                    width: 20
-                                                    height: 20
-                                                }
-                                            }
+                                Layout.fillWidth: true
+                                Text {
+                                    text: root.tr("ДИАГНОСТИКА", "DIAGNOSTICS")
+                                    color: mutedColor
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.letterSpacing: 1.0
+                                }
+                                Item { Layout.fillWidth: true }
+                                Image {
+                                    source: root.iconPath("document_scanner")
+                                    sourceSize: Qt.size(80, 80)
+                                    mipmap: true
+                                    width: 20
+                                    height: 20
+                                }
+                            }
 
                             // Game window and OCR diagnostics
 RowLayout {
