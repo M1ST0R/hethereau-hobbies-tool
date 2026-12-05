@@ -107,6 +107,7 @@ OCR_INTERVAL = 0.55  # One background OCR task at a time.
 SHOP_SETTLE_SECONDS = 1.25
 ENERGY_RETRY_INTERVAL = 1.5
 HOTKEY_DEFAULTS_VERSION = 1
+GEOMETRY_CACHE_SECONDS = 0.20
 
 EN_TRANSLATIONS = {
     APP_TITLE: APP_TITLE,
@@ -387,6 +388,8 @@ class AutomationEngine:
         self.stop_event = threading.Event()
         self.pause_event = threading.Event()
         self._state_scan_lock = threading.RLock()
+        self._geometry_cache_lock = threading.Lock()
+        self._geometry_cache = None
         self._known_energy_max = None
         self.worker_thread = None
         self.active_income_ocr_thread = None
@@ -1037,23 +1040,44 @@ class AutomationEngine:
 
     def _client_geometry(self):
         hwnd = self._get_game_hwnd()
-        if os.name == "nt":
-            left, top, right, bottom = win32gui.GetClientRect(hwnd)
-            width, height = right - left, bottom - top
-            screen_left, screen_top = win32gui.ClientToScreen(hwnd, (0, 0))
-        else:
-            dpy = xdisplay.Display()
-            try:
-                window = dpy.create_resource_object("window", int(hwnd))
-                geometry = window.get_geometry()
-                coords = dpy.screen().root.translate_coords(window, 0, 0)
-                width, height = int(geometry.width), int(geometry.height)
-                screen_left, screen_top = int(coords.x), int(coords.y)
-            finally:
-                dpy.close()
-        if width <= 0 or height <= 0:
-            raise RuntimeError("У HTGame.exe нет доступной клиентской области. Возможно, окно свёрнуто.")
-        return hwnd, screen_left, screen_top, width, height
+        now = self._clock()
+        cached = self._geometry_cache
+        if (
+            cached is not None
+            and cached[0] == hwnd
+            and now - cached[1] <= GEOMETRY_CACHE_SECONDS
+        ):
+            return cached[2]
+
+        with self._geometry_cache_lock:
+            now = self._clock()
+            cached = self._geometry_cache
+            if (
+                cached is not None
+                and cached[0] == hwnd
+                and now - cached[1] <= GEOMETRY_CACHE_SECONDS
+            ):
+                return cached[2]
+
+            if os.name == "nt":
+                left, top, right, bottom = win32gui.GetClientRect(hwnd)
+                width, height = right - left, bottom - top
+                screen_left, screen_top = win32gui.ClientToScreen(hwnd, (0, 0))
+            else:
+                dpy = xdisplay.Display()
+                try:
+                    window = dpy.create_resource_object("window", int(hwnd))
+                    geometry = window.get_geometry()
+                    coords = dpy.screen().root.translate_coords(window, 0, 0)
+                    width, height = int(geometry.width), int(geometry.height)
+                    screen_left, screen_top = int(coords.x), int(coords.y)
+                finally:
+                    dpy.close()
+            if width <= 0 or height <= 0:
+                raise RuntimeError("У HTGame.exe нет доступной клиентской области. Возможно, окно свёрнуто.")
+            result = (hwnd, screen_left, screen_top, width, height)
+            self._geometry_cache = (hwnd, self._clock(), result)
+            return result
 
     def _bring_game_to_front(self):
         hwnd = self._get_game_hwnd()
