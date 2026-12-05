@@ -114,10 +114,13 @@ class ScreenCaptureService : Service() {
             addAction(AppActions.ACTION_STOP_CAPTURE)
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(
+                controlReceiver, filter, AppActions.INTERNAL_CONTROL_PERMISSION, null,
+                Context.RECEIVER_NOT_EXPORTED
+            )
         } else {
             @Suppress("DEPRECATION")
-            registerReceiver(controlReceiver, filter)
+            registerReceiver(controlReceiver, filter, AppActions.INTERNAL_CONTROL_PERMISSION, null)
         }
         receiverRegistered = true
 
@@ -648,7 +651,7 @@ class ScreenCaptureService : Service() {
                 .putExtra(AppActions.EXTRA_ENERGY_TEXT, message)
                 .putExtra(AppActions.EXTRA_ENERGY_CONFIRMED, confirmed)
                 .putExtra(AppActions.EXTRA_ENERGY_IN_EVENT_MENU, inEventMenu)
-        )
+        , AppActions.INTERNAL_CONTROL_PERMISSION)
     }
 
     private fun processIncomeFrame(sourceBitmap: Bitmap) {
@@ -940,7 +943,7 @@ class ScreenCaptureService : Service() {
                 .putExtra(AppActions.EXTRA_INCOME_CURRENT, income?.current ?: -1)
                 .putExtra(AppActions.EXTRA_INCOME_MAXIMUM, income?.maximum ?: -1)
                 .putExtra(AppActions.EXTRA_INCOME_CONFIDENCE, confidence)
-        )
+        , AppActions.INTERNAL_CONTROL_PERMISSION)
     }
 
     private fun startAsForegroundService() {
@@ -989,7 +992,7 @@ class ScreenCaptureService : Service() {
             .putBoolean("capture_active", active)
         if (!active) editor.putBoolean("assistant_enabled", false)
         editor.apply()
-        sendBroadcast(Intent(AppActions.ACTION_CAPTURE_STATE).setPackage(packageName))
+        sendBroadcast(Intent(AppActions.ACTION_CAPTURE_STATE).setPackage(packageName), AppActions.INTERNAL_CONTROL_PERMISSION)
     }
 
     private fun stopCapture() {

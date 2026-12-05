@@ -178,10 +178,13 @@ class OverlayService : Service() {
             addAction(AppActions.ACTION_QUIT_OVERLAY)
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(
+                receiver, filter, AppActions.INTERNAL_CONTROL_PERMISSION, null,
+                Context.RECEIVER_NOT_EXPORTED
+            )
         } else {
             @Suppress("DEPRECATION")
-            registerReceiver(receiver, filter)
+            registerReceiver(receiver, filter, AppActions.INTERNAL_CONTROL_PERMISSION, null)
         }
         registered = true
     }
@@ -1587,7 +1590,7 @@ class OverlayService : Service() {
                 .setPackage(packageName)
                 .putExtra(AppActions.EXTRA_TAP_RUNNING, running)
                 .putExtra(AppActions.EXTRA_TAP_STATUS, message)
-        )
+        , AppActions.INTERNAL_CONTROL_PERMISSION)
     }
 
     private fun finishPointEditorIfOpen() {
@@ -1810,7 +1813,7 @@ class OverlayService : Service() {
     }
 
     private fun sendCapture(action: String) {
-        sendBroadcast(Intent(action).setPackage(packageName))
+        sendBroadcast(Intent(action).setPackage(packageName), AppActions.INTERNAL_CONTROL_PERMISSION)
     }
 
     override fun onDestroy() {

@@ -244,7 +244,7 @@ class TapAccessibilityService : AccessibilityService() {
                 .setPackage(packageName)
                 .putExtra(AppActions.EXTRA_TAP_RUNNING, true)
                 .putExtra(AppActions.EXTRA_TAP_STATUS, retryMessage)
-        )
+        , AppActions.INTERNAL_CONTROL_PERMISSION)
         handler.postDelayed({
             if (!sequenceRunning || token != sequenceToken) return@postDelayed
             gestureRetryScheduled = false
@@ -276,7 +276,7 @@ class TapAccessibilityService : AccessibilityService() {
                 .setPackage(packageName)
                 .putExtra(AppActions.EXTRA_TAP_RUNNING, true)
                 .putExtra(AppActions.EXTRA_TAP_STATUS, message)
-        )
+        , AppActions.INTERNAL_CONTROL_PERMISSION)
     }
 
     private fun finishSequence(success: Boolean, message: String) {
@@ -303,7 +303,7 @@ class TapAccessibilityService : AccessibilityService() {
                     .setPackage(packageName)
                     .putExtra(AppActions.EXTRA_TAP_DEBUG_X, lastDispatchedX)
                     .putExtra(AppActions.EXTRA_TAP_DEBUG_Y, lastDispatchedY)
-            )
+            , AppActions.INTERNAL_CONTROL_PERMISSION)
         }
         val coordinateSuffix = if (lastDispatchedX >= 0 && lastDispatchedY >= 0) {
             " · exact display pixel ($lastDispatchedX, $lastDispatchedY) of ${screenWidth}×${screenHeight}"

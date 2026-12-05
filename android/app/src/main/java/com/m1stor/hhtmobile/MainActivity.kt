@@ -154,7 +154,7 @@ class MainActivity : Activity() {
     private fun stopAssistant(){
         TapAccessibilityService.stopPoints()
         sendCaptureCommand(AppActions.ACTION_STOP_CAPTURE)
-        sendBroadcast(Intent(AppActions.ACTION_QUIT_OVERLAY).setPackage(packageName))
+        sendBroadcast(Intent(AppActions.ACTION_QUIT_OVERLAY).setPackage(packageName), AppActions.INTERNAL_CONTROL_PERMISSION)
         stopService(Intent(this,ScreenCaptureService::class.java))
         stopService(Intent(this,OverlayService::class.java))
         prefs.edit().putBoolean("assistant_enabled",false).putBoolean("capture_active",false).apply()
@@ -222,5 +222,5 @@ class MainActivity : Activity() {
     private fun text(parent:LinearLayout,value:String,size:Int,color:String,top:Int=0,bold:Boolean=false){parent.addView(TextView(this).apply{text=value;textSize=size.toFloat();setTextColor(Color.parseColor(color));if(bold)typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(-1,-2).apply{if(top>0)topMargin=dp(top)})}
     private fun surface()=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(21,29,41));cornerRadius=dp(16).toFloat();setStroke(dp(1),Color.rgb(39,51,67))}
     private fun button(label:String,primary:Boolean,action:()->Unit)=Button(this).apply{text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE);background=android.graphics.drawable.GradientDrawable().apply{setColor(if(primary)Color.rgb(26,154,151)else Color.rgb(35,47,63));cornerRadius=dp(12).toFloat()};setOnClickListener{action()}}
-    private fun sendCaptureCommand(action:String){sendBroadcast(Intent(action).setPackage(packageName))}
+    private fun sendCaptureCommand(action:String){sendBroadcast(Intent(action).setPackage(packageName), AppActions.INTERNAL_CONTROL_PERMISSION)}
 }

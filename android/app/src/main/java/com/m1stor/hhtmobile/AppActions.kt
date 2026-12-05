@@ -1,6 +1,7 @@
 package com.m1stor.hhtmobile
 
 object AppActions {
+    val INTERNAL_CONTROL_PERMISSION = "${BuildConfig.APPLICATION_ID}.permission.INTERNAL_CONTROL"
     const val ACTION_START_CAPTURE = "com.m1stor.hhtmobile.START_CAPTURE"
     const val ACTION_OCR_RESULT = "com.m1stor.hhtmobile.OCR_RESULT"
     const val ACTION_ENERGY_RESULT = "com.m1stor.hhtmobile.ENERGY_RESULT"
