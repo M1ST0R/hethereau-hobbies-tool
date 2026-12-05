@@ -132,7 +132,7 @@ HHT работает от имени текущего пользователя �
 
 ### Запуск из исходников
 
-Требования: Python 3.10+, PySide6 Essentials (устанавливается из `requirements.txt`), Tesseract OCR. Для Linux дополнительно нужна графическая сессия X11, `scrot` и `wmctrl`.
+Требования: Python 3.10+, Tesseract 5 с языковыми данными English и Russian, PySide6 Essentials (устанавливается из `requirements.txt`). Для Linux дополнительно нужна графическая сессия X11, `scrot` и `wmctrl`. Оба скрипта создают или используют локальную `.venv`, устанавливают Python-зависимости в неё и проверяют наличие системного Tesseract перед запуском HHT.
 
 **Windows:** запусти `start.bat`.
 

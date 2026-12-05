@@ -131,7 +131,7 @@ HHT runs as the current desktop user. **Do not launch it with `sudo`** — eleva
 
 ### Run from source
 
-Requirements: Python 3.10+, PySide6 Essentials (installed from `requirements.txt`), Tesseract OCR. Linux additionally requires an X11 desktop session, `scrot`, and `wmctrl`.
+Requirements: Python 3.10+, Tesseract 5 with English and Russian language data, and PySide6 Essentials (installed from `requirements.txt`). Linux additionally requires an X11 desktop session, `scrot`, and `wmctrl`. Both launch scripts create/use a project-local `.venv`, install Python dependencies there, and check the external Tesseract executable before launching HHT.
 
 **Windows:** run `start.bat`.
 
