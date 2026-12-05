@@ -64,6 +64,7 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 
 - **Game-aware automation** — locates `HTGame.exe` and calculates target positions relative to its client area. Input is sent through PyAutoGUI to the active desktop: HHT moves the real cursor and brings the game to the foreground before clicks.
 - **Owner's Selection module** — opens the event shop, taps the hammer, tracks income, claims the challenge reward, checks energy, and repeats while possible.
+- **Energy threshold** — a new cycle starts with any positive energy amount; automation stops only at zero energy.
 - **Adaptive income target** — reads the target shown by the current level; no hard-coded 1100 / 1900 level table.
 - **OCR validation** — separates the changing yellow income from the static white target and confirms readings before acting.
 - **State resynchronization** — confirms energy twice on the event start menu, reads income during the challenge, and rescans the visible counter after resuming from a pause. Ambiguous readings block further clicks.
@@ -99,7 +100,7 @@ No release yet? The latest CI packages can be downloaded from **[Actions → Bui
 
 ## Android
 
-The Android app is included in the unified release. Install `Hethereau-HHT-Android-VERSION.apk` on Android 8.0 or newer, grant overlay and Accessibility permissions, then approve screen capture and select NTE as an **app/window**. The stable overlay uses the built-in 20:9 landscape profile and exposes one Start/Stop control. A separate dev APK retains OCR diagnostics and endpoint editing.
+The Android app is included in the unified release. Install `Hethereau-HHT-Android-VERSION.apk` on Android 8.0 or newer, grant overlay and Accessibility permissions, then approve screen capture and select NTE as an **app/window**. The stable overlay uses the built-in 20:9 landscape profile and exposes one Start/Stop control. The DEV app is labelled **HHT Mobile dev**, while stable is **HHT Mobile**; both can be installed side by side. A separate dev APK retains OCR diagnostics and endpoint editing.
 
 ## Quick start
 
