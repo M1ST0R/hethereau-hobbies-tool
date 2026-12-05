@@ -117,7 +117,6 @@ MIN_INCOME_TARGET = 100  # Reject clearly truncated OCR denominators such as "1"
 # Game-economy constants: these values can change between NTE versions.
 CLAIM_COST = 24
 SHOP_COST_MAX = 8
-MINIMUM_ENERGY_PER_CYCLE = CLAIM_COST + SHOP_COST_MAX
 MAX_ENERGY_OCR_FAILURES = 8
 
 CLICK_INTERVAL = 0.12  # Reduce dropped hammer inputs caused by overly rapid mouse clicks
@@ -2140,7 +2139,7 @@ class AutomationEngine:
                 if (
                     name == "Магазин"
                     and include_energy
-                    and scan["energy"] < MINIMUM_ENERGY_PER_CYCLE
+                    and scan["energy"] <= 0
                 ):
                     self.worker_error = (
                         "ЭНЕРГИЯ ЗАКОНЧИЛАСЬ",
@@ -2385,8 +2384,8 @@ class AutomationEngine:
                 # challenge baseline. The new screen must be scanned again.
                 self.last_resume_scan = None
                 self.log(f"Запас энергии перед циклом: {energy}/{energy_max}.")
-                if energy < MINIMUM_ENERGY_PER_CYCLE or energy <= 0:
-                    self.log(f"Для следующего цикла нужно не менее {MINIMUM_ENERGY_PER_CYCLE} энергии.")
+                if energy <= 0:
+                    self.log("Энергия закончилась (0). Следующий цикл не запускаю.")
                     self.set_status("ЭНЕРГИЯ ЗАКОНЧИЛАСЬ", f"Осталось {energy}. Новые циклы остановлены.")
                     return
 
