@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 
 import pytesseract
-from PIL import Image, ImageOps, ImageGrab, ImageDraw
+from PIL import Image, ImageOps, ImageGrab, ImageDraw, ImageChops
 
 
 class _PyAutoGUIUnavailableError(Exception):
@@ -1943,9 +1943,14 @@ class AutomationEngine:
         last_ratio = 0.0
         holds = (0.12, 0.18, 0.24)
         max_attempts = len(holds)
-        deadline = self._clock() + max(timeout, 4.0)
+        deadline = self._clock() + max(0.0, timeout)
 
         for attempt, hold_seconds in enumerate(holds, start=1):
+            if self.stop_event.is_set():
+                return False
+            if self._clock() >= deadline:
+                self.log("Время проверки награды истекло до следующей попытки.")
+                break
             if self.stop_event.is_set():
                 return False
 
@@ -1985,7 +1990,6 @@ class AutomationEngine:
             last_ratio = visual_change_ratio(before, after, region)
             try:
                 after.crop(region).save(os.path.join(debug_dir, "debug_reward_after.png"))
-                from PIL import ImageChops
                 ImageChops.difference(before.crop(region), after.crop(region)).save(
                     os.path.join(debug_dir, "debug_reward_diff.png")
                 )
