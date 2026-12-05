@@ -1,0 +1,207 @@
+"""Synthetic OCR and desktop-integration tests for the automation engine."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw, ImageFont
+import pytesseract
+
+from hht_engine import (
+    AutomationEngine,
+    DEFAULT_POINTS,
+    ENERGY_REGION,
+    REFERENCE_HEIGHT,
+    REFERENCE_WIDTH,
+    visual_change_ratio,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FONT_PATH = ROOT / "assets" / "fonts" / "Montserrat[wght].ttf"
+TESSERACT_PATH = shutil.which("tesseract")
+if not TESSERACT_PATH:
+    configured_dir = os.environ.get("TESSERACT_DIR")
+    if configured_dir:
+        candidate = Path(configured_dir) / ("tesseract.exe" if os.name == "nt" else "tesseract")
+        if candidate.is_file():
+            TESSERACT_PATH = str(candidate)
+
+
+def create_engine(config_path: str, **kwargs) -> AutomationEngine:
+    with patch.object(AutomationEngine, "_config_path", lambda _self: config_path):
+        return AutomationEngine(**kwargs)
+
+
+@unittest.skipUnless(TESSERACT_PATH, "Tesseract OCR is not installed")
+class SyntheticTesseractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if TESSERACT_PATH:
+            pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.engine = create_engine(self.temp_dir.name + "/app_config.json")
+
+    def _font(self, size: int):
+        if not FONT_PATH.is_file():
+            self.skipTest("Bundled Montserrat font is not available")
+        return ImageFont.truetype(str(FONT_PATH), size)
+
+    def test_read_ratio_from_synthetic_energy_counter(self):
+        image = Image.new("RGB", (REFERENCE_WIDTH, REFERENCE_HEIGHT), "#111827")
+        draw = ImageDraw.Draw(image)
+        x, y, width, height = ENERGY_REGION
+        font = self._font(38)
+        text = "292/700"
+        bounds = draw.textbbox((0, 0), text, font=font)
+        text_width = bounds[2] - bounds[0]
+        text_height = bounds[3] - bounds[1]
+        draw.text(
+            (x + (width - text_width) // 2, y + (height - text_height) // 2 - bounds[1]),
+            text,
+            fill="#FFFFFF",
+            font=font,
+        )
+        self.engine.capture_fn = lambda ensure_focus=False: (
+            image, 101, REFERENCE_WIDTH, REFERENCE_HEIGHT
+        )
+        self.engine._is_game_window_visible_at_client_point = lambda *_args: True
+
+        current, maximum, raw = self.engine.read_energy()
+
+        self.assertEqual((current, maximum), (292, 700), raw)
+
+    def test_read_income_parts_from_synthetic_yellow_and_white_digits(self):
+        crop = Image.new("RGB", (200, 58), "#111827")
+        draw = ImageDraw.Draw(crop)
+        font = self._font(25)
+        draw.text((5, 10), "1325", fill="#FFD94A", font=font)
+        draw.text((117, 10), "1900", fill="#FFFFFF", font=font)
+
+        current, maximum, raw = self.engine._read_income_parts(
+            crop, expected_max=1900
+        )
+
+        self.assertEqual((current, maximum), (1325, 1900), raw)
+
+
+class EngineWindowRefreshTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.window_events = []
+        self.engine = create_engine(
+            os.path.join(self.temp_dir.name, "app_config.json"),
+            on_window_status=lambda text, found: self.window_events.append((text, found)),
+        )
+
+    def test_refresh_game_window_selects_visible_htgame_window_on_windows(self):
+        selected = []
+
+        def enum_windows(callback, extra):
+            callback(101, extra)
+
+        fake_gui = SimpleNamespace(
+            IsWindowVisible=lambda hwnd: hwnd == 101,
+            IsIconic=lambda hwnd: False,
+            GetClientRect=lambda hwnd: (0, 0, 1600, 900),
+            GetWindowText=lambda hwnd: "Neverness to Everness",
+            EnumWindows=enum_windows,
+            GetForegroundWindow=lambda: 101,
+        )
+        fake_process = SimpleNamespace(name=lambda: "HTGame.exe")
+        fake_psutil = SimpleNamespace(
+            Process=lambda pid: fake_process,
+            NoSuchProcess=type("NoSuchProcess", (Exception,), {}),
+            AccessDenied=type("AccessDenied", (Exception,), {}),
+            ZombieProcess=type("ZombieProcess", (Exception,), {}),
+        )
+        fake_win32process = SimpleNamespace(
+            GetWindowThreadProcessId=lambda hwnd: (1, 202)
+        )
+
+        with (
+            patch("hht_engine.os.name", "nt"),
+            patch("hht_engine.sys.platform", "win32"),
+            patch("hht_engine.psutil", fake_psutil),
+            patch("hht_engine.win32gui", fake_gui),
+            patch("hht_engine.win32process", fake_win32process),
+        ):
+            hwnd = self.engine.refresh_game_window(silent=False)
+
+        self.assertEqual(hwnd, 101)
+        self.assertEqual(self.engine.game_hwnd, 101)
+        self.assertEqual(self.engine.game_pid, 202)
+        self.assertEqual(self.window_events[-1][1], True)
+        self.assertIn("1600 × 900", self.window_events[-1][0])
+
+    def test_refresh_game_window_reports_missing_process_library(self):
+        with patch("hht_engine.psutil", None):
+            hwnd = self.engine.refresh_game_window(silent=False)
+
+        self.assertIsNone(hwnd)
+        self.assertIsNone(self.engine.game_hwnd)
+        self.assertEqual(self.window_events[-1], ("Не установлен psutil", False))
+
+
+class RewardClaimVerificationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.engine = create_engine(os.path.join(self.temp_dir.name, "app_config.json"))
+        self.engine.stop_event = threading.Event()
+        self.engine.worker_error = None
+        self.engine.game_screen_context = "reward_screen"
+        self.engine._require_supported_client_geometry = lambda *_args: None
+        self.engine._client_geometry = lambda: (101, 0, 0, REFERENCE_WIDTH, REFERENCE_HEIGHT)
+        self.engine._point = lambda _name: DEFAULT_POINTS["Получить"]
+        self.engine._sleep = lambda _seconds: None
+        self.engine.log_messages = []
+        self.engine.log = self.engine.log_messages.append
+        self.engine.set_status = lambda *_args: None
+        self.clicks = []
+        self.engine._click = lambda name, hold_seconds=0.0: (
+            self.clicks.append((name, hold_seconds)) or True
+        )
+        self.engine._send_input = lambda *_args: None
+
+    def test_reward_is_confirmed_by_a_large_change_in_claim_button_region(self):
+        before = Image.new("RGB", (REFERENCE_WIDTH, REFERENCE_HEIGHT), "#101010")
+        after = before.copy()
+        cx, cy = DEFAULT_POINTS["Получить"]
+        ImageDraw.Draw(after).rounded_rectangle(
+            (cx - 150, cy - 40, cx + 150, cy + 40), radius=12, fill="#FFFFFF"
+        )
+        frames = iter((before, after))
+        self.engine._capture_client_image = lambda ensure_focus=False: (
+            next(frames), 101, REFERENCE_WIDTH, REFERENCE_HEIGHT
+        )
+
+        self.assertTrue(self.engine._confirm_reward_claim(timeout=8.0))
+        self.assertEqual(len(self.clicks), 1)
+        self.assertEqual(self.clicks[0][0], "Получить")
+        self.assertTrue(any("Получение награды подтверждено" in item for item in self.log_messages))
+
+    def test_zero_timeout_expires_before_sending_a_claim_click(self):
+        before = Image.new("RGB", (REFERENCE_WIDTH, REFERENCE_HEIGHT), "#101010")
+        self.engine._capture_client_image = lambda ensure_focus=False: (
+            before, 101, REFERENCE_WIDTH, REFERENCE_HEIGHT
+        )
+
+        self.assertFalse(self.engine._confirm_reward_claim(timeout=0.0))
+        self.assertEqual(self.clicks, [])
+        self.assertTrue(any("Время проверки награды истекло" in item for item in self.log_messages))
+
+
+if __name__ == "__main__":
+    unittest.main()
