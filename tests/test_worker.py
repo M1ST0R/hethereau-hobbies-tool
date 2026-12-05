@@ -12,7 +12,7 @@ from unittest.mock import patch
 from hht_engine import (
     AutomationEngine,
     MAX_ENERGY_OCR_FAILURES,
-    MINIMUM_ENERGY_PER_CYCLE,
+    has_energy_to_start,
     PyAutoGUIFailSafeException,
 )
 
@@ -181,20 +181,12 @@ class AutomationEngineWorkerTests(unittest.TestCase):
         self.assertEqual(engine.current_status, "ЭНЕРГИЯ ЗАКОНЧИЛАСЬ")
         self.assertTrue(any("финальное подтверждение" in item[2] for item in scan_history))
 
-    def test_low_energy_does_not_click_the_event_shop(self):
-        engine, _, input_events = self._new_engine()
-        engine._scan_game_state = lambda **kwargs: {
-            "energy": MINIMUM_ENERGY_PER_CYCLE - 1,
-            "energy_max": 700,
-            "income": None,
-            "income_max": None,
-            "reason": kwargs.get("reason"),
-        }
-
-        engine._worker()
-
-        self.assertEqual(input_events, [])
-        self.assertEqual(engine.current_status, "ЭНЕРГИЯ ЗАКОНЧИЛАСЬ")
+    def test_only_zero_energy_blocks_a_new_cycle(self):
+        for energy in (1, 2, 8, 24, 31, 32, 700):
+            with self.subTest(energy=energy):
+                self.assertTrue(has_energy_to_start(energy))
+        self.assertFalse(has_energy_to_start(0))
+        self.assertFalse(has_energy_to_start(None))
 
     def test_maximum_consecutive_energy_ocr_failures_stop_without_input(self):
         engine, _, input_events = self._new_engine()
