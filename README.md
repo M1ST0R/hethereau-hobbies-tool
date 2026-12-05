@@ -196,6 +196,8 @@ Each module can have its own window logic, screen regions, OCR strategy, control
 
 GitHub Actions builds Windows, Linux, and Android on pushes to `main`, pull requests, and manual dispatches.
 
+The Android project currently uses Gradle 9.6.0 installed by CI; the Gradle Wrapper files have not yet been generated. The required one-time maintainer step and verified distribution checksum are documented in [docs/ANDROID_GRADLE_WRAPPER.md](docs/ANDROID_GRADLE_WRAPPER.md). Until that step is completed, local Android builds use an installed Gradle 9.6.0 executable.
+
 - [Build workflow](.github/workflows/build.yml)
 - Windows: one-file EXE with UAC manifest.
 - Linux: Debian package and portable TAR.GZ.

@@ -195,6 +195,9 @@ HHT должен стать набором небольших независим
 
 ## Сборка
 
+
+Android-проект сейчас использует Gradle 9.6.0, который устанавливается в CI. Файлы Gradle Wrapper пока не сгенерированы: необходимый однократный шаг сопровождающего и проверенная контрольная сумма дистрибутива описаны в [docs/ANDROID_GRADLE_WRAPPER.md](docs/ANDROID_GRADLE_WRAPPER.md). До выполнения этого шага для локальной сборки требуется установленный Gradle 9.6.0.
+
 GitHub Actions собирает Windows, Linux и Android при push в `main`, создании Pull Request и ручном запуске.
 
 - [Workflow сборки](.github/workflows/build.yml)
