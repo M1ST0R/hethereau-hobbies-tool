@@ -87,7 +87,6 @@ class BackendLanguagePropertyTests(unittest.TestCase):
         with (
             patch("hht_qt_backend.AutomationEngine", FakeEngine),
             patch("hht_qt_backend.keyboard", FakeKeyboard),
-            patch("hht_qt_backend.time.monotonic", side_effect=[1.0, 1.1, 2.0, 2.1]),
         ):
             backend = HHTBackend()
             listener = backend.core.hotkey_listener
@@ -103,6 +102,7 @@ class BackendLanguagePropertyTests(unittest.TestCase):
             self.assertEqual(backend.core.toggle_count, 1)
 
             backend.setHotkeyCaptureActive(False)
+            backend.core.last_hotkey_time.clear()
             listener.on_press(insert_key)
             self.assertEqual(backend.core.toggle_count, 2)
 
