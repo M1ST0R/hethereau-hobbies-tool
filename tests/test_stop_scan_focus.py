@@ -13,6 +13,7 @@ class StopScanFocusTests(unittest.TestCase):
         engine._state_scan_lock = __import__("threading").RLock()
         engine.game_screen_context = "outside_event"
         engine.last_scan_error = ""
+        engine.last_ocr_debug_paths = {}
         engine.log_history = []
         engine._log_lock = __import__("threading").RLock()
         engine._on_log = lambda *_args: None
