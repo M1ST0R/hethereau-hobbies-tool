@@ -219,7 +219,7 @@ HHT использует SemVer и два основных канала сбор
 
 ### Создать релиз через GitHub Actions
 
-1. Открой **Actions → Build HHT packages → Run workflow**.
+1. Открой **Actions → Build HHT packages and publish releases → Run workflow**.
 2. Выбери ветку, из которой выпускать версию (обычно `main`).
 3. В поле **Release version** введи версию без начальной буквы `v`:
    - `1.0.1` — стабильный релиз;
