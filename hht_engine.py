@@ -114,9 +114,6 @@ ENERGY_REGION = (1235, 8, 245, 65)
 
 MIN_INCOME_TARGET = 100  # Reject clearly truncated OCR denominators such as "1" or "90".
 
-# Game-economy constants: these values can change between NTE versions.
-CLAIM_COST = 24
-SHOP_COST_MAX = 8
 MAX_ENERGY_OCR_FAILURES = 8
 
 
