@@ -219,9 +219,7 @@ EN_TRANSLATIONS = {
     "Окно ": "Window ",
     " не найдено": " not found",
     "Открой игру и нажми «Обновить окно».": "Open the game and click Refresh game window.",
-    "Не удалось прочитать энергию (": "Could not read energy (",
     "). Попытка ": "). Attempt ",
-    "Не удалось прочитать энергию": "Could not read energy",
     "Сработал аварийный механизм PyAutoGUI": "PyAutoGUI failsafe was triggered",
     "Автоматизация остановлена без кликов: значение энергии не подтверждено.": "Automation stopped without clicking: the energy value was not confirmed.",
     "Для следующего цикла нужно не менее ": "At least ",
@@ -504,14 +502,12 @@ class AutomationEngine:
             (r"Накопление целевого дохода: (\d+)", r"Building target income: \1"),
             (r"Определён целевой доход текущего уровня: (\d+)\.", r"Detected target for this level: \1."),
             (r"Осталось (\d+)\. Новые циклы остановлены\.", r"Remaining energy: \1. No more cycles will start."),
-            (r"Осталось (\d+). Новые циклы остановлены\.", r"Remaining energy: \1. No more cycles will start."),
             (r"Цикл №(\d+) завершён\.", r"Cycle #\1 completed."),
             (r"Запас энергии перед циклом: (\d+)/(\d+)\.", r"Energy before cycle: \1/\2."),
             (r"Целевой показатель подтверждён повторно: (\d+)/(\d+)\.", r"Target confirmed again: \1/\2."),
             (r"Порог (\d+)/(\d+) распознан\. Проверяю повторно, чтобы исключить кадр анимации\.", r"Threshold \1/\2 detected. Confirming again to avoid an animation frame."),
             (r"Осталось (\d+) энергии\. Новые циклы остановлены\.", r"Energy remaining: \1. No more cycles will start."),
             (r"Распознавание дохода не работает более (\d+) секунд\. Последний результат: (.*)\.", r"Income OCR has failed for more than \1 seconds. Last result: \2."),
-            (r"Не удалось прочитать энергию \(.*\)\. Попытка (\d+)/(\d+)\.", r"Could not read energy (\1). Attempt \2/\3."),
             (r"Окно подключено: HWND=(\d+), область (\d+)×(\d+)\.", r"Game window attached: HWND=\1, client area \2×\3."),
             (r"Для следующего цикла нужно не менее (\d+) энергии\.", r"At least \1 energy is required for the next cycle."),
             (r"Привязано окно HTGame\.exe, PID (\d+), область (\d+)×(\d+)\.", r"Attached to HTGame.exe, PID \1, client area \2×\3."),
@@ -530,7 +526,6 @@ class AutomationEngine:
             ("Снимок области OCR: ", "OCR capture: "),
             ("Область энергии: ", "Energy OCR area: "),
             ("Область дохода: ", "Income OCR area: "),
-            ("Не удалось прочитать энергию (", "Could not read energy ("),
             ("Определён целевой доход текущего уровня: ", "Detected target income for this level: "),
             ("Запас энергии перед циклом: ", "Energy before cycle: "),
             ("Окно подключено: ", "Game window attached: "),
@@ -542,7 +537,7 @@ class AutomationEngine:
             if text.startswith(source):
                 return target + text[len(source):]
         if re.search(r'[\u0400-\u04FF]', translated):
-            return "Untranslated message"
+            return text
         return translated
 
     def toggle_run_pause(self):
