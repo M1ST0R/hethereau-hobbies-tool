@@ -42,7 +42,7 @@ def _get_pyautogui():
     return pyautogui
 
 from hht_core import APP_TITLE, MAX_LOG_ENTRIES
-from hht_hotkeys import is_valid_hotkey
+from hht_hotkeys import build_hotkey, is_valid_hotkey, parse_hotkey
 from hht_ocr import (
     ASPECT_RATIO_TOLERANCE,
     is_supported_aspect_ratio,
@@ -101,6 +101,7 @@ OCR_INTERVAL = 0.55  # One background OCR task at a time.
 SHOP_SETTLE_SECONDS = 1.25
 ENERGY_RETRY_INTERVAL = 1.5
 MAX_ENERGY_OCR_FAILURES = 8
+HOTKEY_DEFAULTS_VERSION = 1
 
 EN_TRANSLATIONS = {
     APP_TITLE: APP_TITLE,
@@ -334,18 +335,41 @@ class AutomationEngine:
         self.language = self._load_language()
         self.theme_mode = self._load_theme()
         preferences = self._read_preferences()
-        self.toggle_hotkey = str(preferences.get("toggle_hotkey", "INSERT")).upper()
-        self.stop_hotkey = str(preferences.get("stop_hotkey", "DELETE")).upper()
-        migrate_defaults = self.toggle_hotkey == "F6" and self.stop_hotkey == "F7"
+        try:
+            stored_hotkey_version = int(preferences.get("hotkey_defaults_version", 0))
+        except (TypeError, ValueError):
+            stored_hotkey_version = 0
+
+        raw_toggle = str(preferences.get("toggle_hotkey", "INSERT")).upper()
+        raw_stop = str(preferences.get("stop_hotkey", "DELETE")).upper()
+        migrate_defaults = (
+            stored_hotkey_version < HOTKEY_DEFAULTS_VERSION
+            and raw_toggle == "F6"
+            and raw_stop == "F7"
+        )
+        self.toggle_hotkey = raw_toggle
+        self.stop_hotkey = raw_stop
         if migrate_defaults:
             self.toggle_hotkey, self.stop_hotkey = "INSERT", "DELETE"
-        if not is_valid_hotkey(self.toggle_hotkey):
-            self.toggle_hotkey = "INSERT"
-            migrate_defaults = True
-        if not is_valid_hotkey(self.stop_hotkey) or self.stop_hotkey == self.toggle_hotkey:
+
+        for attribute, fallback in (("toggle_hotkey", "INSERT"), ("stop_hotkey", "DELETE")):
+            value = getattr(self, attribute)
+            parsed = parse_hotkey(value)
+            if parsed is None:
+                setattr(self, attribute, fallback)
+                migrate_defaults = True
+            else:
+                canonical = build_hotkey(parsed[1], parsed[0])
+                if canonical != value:
+                    setattr(self, attribute, canonical or fallback)
+                    migrate_defaults = True
+
+        if self.toggle_hotkey == self.stop_hotkey:
             self.stop_hotkey = "DELETE" if self.toggle_hotkey != "DELETE" else "INSERT"
             migrate_defaults = True
-        if migrate_defaults:
+
+        self.hotkey_defaults_version = HOTKEY_DEFAULTS_VERSION
+        if stored_hotkey_version < HOTKEY_DEFAULTS_VERSION or migrate_defaults:
             self._save_preferences()
         self.game_hwnd = None
         self.game_pid = None
@@ -462,6 +486,8 @@ class AutomationEngine:
                 preferences["toggle_hotkey"] = self.toggle_hotkey
             if hasattr(self, "stop_hotkey"):
                 preferences["stop_hotkey"] = self.stop_hotkey
+            if hasattr(self, "hotkey_defaults_version"):
+                preferences["hotkey_defaults_version"] = self.hotkey_defaults_version
             with open(self._config_path(), "w", encoding="utf-8") as config_file:
                 json.dump(preferences, config_file, ensure_ascii=False, indent=2)
         except Exception as exc:

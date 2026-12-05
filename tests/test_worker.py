@@ -321,7 +321,32 @@ class AutomationEngineWorkerTests(unittest.TestCase):
         self.assertEqual(stored["theme"], "light")
         self.assertEqual(stored["toggle_hotkey"], "INSERT")
         self.assertEqual(stored["stop_hotkey"], "DELETE")
+        self.assertEqual(stored["hotkey_defaults_version"], 1)
         self.assertEqual(stored["custom_preference"], "keep-me")
+
+
+    def test_explicit_f6_f7_selection_is_preserved_after_migration_version(self):
+        Path(self.config_path).write_text(
+            json.dumps(
+                {
+                    "language": "en",
+                    "theme": "dark",
+                    "toggle_hotkey": "F6",
+                    "stop_hotkey": "F7",
+                    "hotkey_defaults_version": 1,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        engine, _, _ = self._new_engine()
+
+        self.assertEqual(engine.toggle_hotkey, "F6")
+        self.assertEqual(engine.stop_hotkey, "F7")
+        stored = json.loads(Path(self.config_path).read_text(encoding="utf-8"))
+        self.assertEqual(stored["toggle_hotkey"], "F6")
+        self.assertEqual(stored["stop_hotkey"], "F7")
+        self.assertEqual(stored["hotkey_defaults_version"], 1)
 
     def test_engine_source_has_no_gui_toolkit_imports(self):
         module = ast.parse(
