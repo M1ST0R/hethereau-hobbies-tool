@@ -315,6 +315,8 @@ class AutomationEngine:
         on_status=None,
         on_metric=None,
         on_window_status=None,
+        on_worker_started=None,
+        on_worker_finished=None,
         capture_fn=None,
         input_fn=None,
         clock=None,
@@ -324,6 +326,8 @@ class AutomationEngine:
         self._on_status = on_status or (lambda status, stage: None)
         self._on_metric = on_metric or (lambda name, value: None)
         self._on_window_status = on_window_status or (lambda text, found: None)
+        self._on_worker_started = on_worker_started or (lambda: None)
+        self._on_worker_finished = on_worker_finished or (lambda: None)
         self.capture_fn = capture_fn
         self.input_fn = input_fn
         self._clock = clock or time.monotonic
@@ -754,8 +758,13 @@ class AutomationEngine:
             "Сначала проверю энергию в меню события, затем — доход после нажатия «Начать».",
         )
         self.log("Автоматизация запущена. Перед первым действием будет проверена энергия.")
-        self.worker_thread = threading.Thread(target=self._worker, daemon=True)
-        self.worker_thread.start()
+        self._on_worker_started()
+        self.worker_thread = threading.Thread(target=self._worker_entry, daemon=True)
+        try:
+            self.worker_thread.start()
+        except Exception:
+            self._on_worker_finished()
+            raise
 
     def stop(self):
         worker = self.worker_thread
@@ -2251,6 +2260,13 @@ class AutomationEngine:
         self.log(f"Диагностика кнопки: {os.path.join(debug_dir, 'debug_reward_after.png')}")
         self.stop_event.set()
         return False
+
+    def _worker_entry(self):
+        """Run the worker and notify the frontend after its final state is set."""
+        try:
+            self._worker()
+        finally:
+            self._on_worker_finished()
 
     def _worker(self):
         self._hammer_debug_saved = False

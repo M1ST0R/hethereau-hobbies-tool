@@ -53,6 +53,18 @@ class FakeEngine:
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is unavailable")
 class BackendLanguagePropertyTests(unittest.TestCase):
+    def test_running_uses_explicit_worker_lifecycle_callbacks(self):
+        with patch("hht_qt_backend.AutomationEngine", FakeEngine), patch.object(
+            HHTBackend, "_start_hotkeys", lambda self: None
+        ):
+            backend = HHTBackend()
+
+        self.assertFalse(backend.running)
+        backend.core.callbacks["on_worker_started"]()
+        self.assertTrue(backend.running)
+        backend.core.callbacks["on_worker_finished"]()
+        self.assertFalse(backend.running)
+
     def test_status_stage_and_window_are_translated_after_language_change(self):
         with patch("hht_qt_backend.AutomationEngine", FakeEngine), patch.object(
             HHTBackend, "_start_hotkeys", lambda self: None

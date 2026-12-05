@@ -100,6 +100,18 @@ class AutomationEngineWorkerTests(unittest.TestCase):
         engine._confirm_reward_claim = lambda timeout=8.0: True
         return engine, clock, input_events
 
+    def test_worker_lifecycle_callbacks_are_explicit(self):
+        engine, _, _ = self._new_engine()
+        events = []
+        engine._on_worker_started = lambda: events.append("started")
+        engine._on_worker_finished = lambda: events.append("finished")
+        engine._worker = lambda: None
+
+        engine.toggle_run_pause()
+        engine.worker_thread.join(timeout=1.0)
+
+        self.assertEqual(events, ["started", "finished"])
+
     def test_capture_function_is_used_instead_of_desktop_capture(self):
         frame = object()
         calls = []

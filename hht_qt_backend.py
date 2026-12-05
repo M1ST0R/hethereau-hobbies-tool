@@ -43,12 +43,15 @@ class HHTBackend(QObject):
         self._lock = threading.RLock()
         self._log_lines: list[str] = []
         self._hotkey_capture_active = False
+        self._running = False
         configure_tesseract()
         self.core = AutomationEngine(
             on_log=self._receive_engine_log,
             on_status=self._receive_engine_status,
             on_metric=self._receive_engine_metric,
             on_window_status=self._receive_engine_window_status,
+            on_worker_started=self._receive_engine_worker_started,
+            on_worker_finished=self._receive_engine_worker_finished,
         )
         core = self.core
 
@@ -101,8 +104,7 @@ class HHTBackend(QObject):
 
     @Property(bool, notify=runStateChanged)
     def running(self) -> bool:
-        worker = self.core.worker_thread
-        return bool(worker and worker.is_alive())
+        return self._running
 
     @Property(bool, notify=runStateChanged)
     def paused(self) -> bool:
@@ -176,6 +178,14 @@ class HHTBackend(QObject):
         self._window_status = text
         self._game_connected = bool(found)
         self.windowChanged.emit()
+
+    def _receive_engine_worker_started(self) -> None:
+        self._running = True
+        self.runStateChanged.emit()
+
+    def _receive_engine_worker_finished(self) -> None:
+        self._running = False
+        self.runStateChanged.emit()
 
     @Slot()
     def toggleRunPause(self) -> None:
