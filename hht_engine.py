@@ -248,6 +248,7 @@ EN_TRANSLATIONS = {
     "). Попытка ": "). Attempt ",
     "Сработал аварийный механизм PyAutoGUI": "PyAutoGUI failsafe was triggered",
     "Автоматизация остановлена без кликов: значение энергии не подтверждено.": "Automation stopped without clicking: the energy value was not confirmed.",
+    "Энергия закончилась (0). Следующий цикл не запускаю.": "Energy is depleted (0). The next cycle will not start.",
     "Для следующего цикла нужно не менее ": "At least ",
     " энергии.": " energy is required for the next cycle.",
     "Запас энергии перед циклом: ": "Energy before cycle: ",
