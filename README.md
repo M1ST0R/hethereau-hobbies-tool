@@ -217,7 +217,7 @@ HHT uses a simple SemVer-based two-channel workflow.
 
 ### Create a release from GitHub Actions
 
-1. Open **Actions → Build HHT packages → Run workflow**.
+1. Open **Actions → Build HHT packages and publish releases → Run workflow**.
 2. Select the branch to release (normally `main`).
 3. Enter a version in **Release version**, without the leading `v`:
    - `1.0.1` for a stable release;
