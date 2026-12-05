@@ -220,7 +220,16 @@ jobs:
           DEB_PACKAGE="release/hethereau-hobbies-tool_${DEB_VERSION}_amd64.deb"
           dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$DEB_PACKAGE"
           dpkg-deb --contents "$DEB_PACKAGE" > "$RUNNER_TEMP/hht-deb-contents.txt"
-          if ! awk '$3 != "root/root" { print "Unexpected DEB owner/group: " $0 > "/dev/stderr"; invalid=1 } END { exit invalid }' "$RUNNER_TEMP/hht-deb-contents.txt"; then
+          if ! awk '
+            {
+              owner_group = ($1 ~ /^l/ ? $2 : $3)
+              if (owner_group != "root/root") {
+                print "Unexpected DEB owner/group: " $0 > "/dev/stderr"
+                invalid = 1
+              }
+            }
+            END { exit invalid }
+          ' "$RUNNER_TEMP/hht-deb-contents.txt"; then
             echo "DEB package contains entries not owned by root:root." >&2
             exit 1
           fi
