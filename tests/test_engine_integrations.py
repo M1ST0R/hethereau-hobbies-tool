@@ -20,7 +20,6 @@ from hht_engine import (
     ENERGY_REGION,
     REFERENCE_HEIGHT,
     REFERENCE_WIDTH,
-    visual_change_ratio,
 )
 
 
@@ -51,6 +50,7 @@ class SyntheticTesseractTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
         self.engine = create_engine(self.temp_dir.name + "/app_config.json")
+        self.engine._config_path = lambda: os.path.join(self.temp_dir.name, "app_config.json")
 
     def _font(self, size: int):
         if not FONT_PATH.is_file():
@@ -106,8 +106,6 @@ class EngineWindowRefreshTests(unittest.TestCase):
         )
 
     def test_refresh_game_window_selects_visible_htgame_window_on_windows(self):
-        selected = []
-
         def enum_windows(callback, extra):
             callback(101, extra)
 
