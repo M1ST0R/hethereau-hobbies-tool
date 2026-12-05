@@ -28,6 +28,7 @@ class PrepareReleaseTests(unittest.TestCase):
             assets.mkdir()
             for name in expected_assets("1.2.3"):
                 (assets / name).write_bytes(b"test package")
+            (assets / "THIRD_PARTY_NOTICES.md").write_text("license inventory", encoding="utf-8")
             template.write_text(
                 "## HHT {{VERSION}}\n{{WINDOWS_ASSET}} {{DEB_ASSET}} {{LINUX_ASSET}} {{ANDROID_ASSET}}",
                 encoding="utf-8",
@@ -43,6 +44,8 @@ class PrepareReleaseTests(unittest.TestCase):
 
             self.assertEqual(len(result), 5)
             self.assertTrue((assets / "SHA256SUMS.txt").is_file())
+            checksums = (assets / "SHA256SUMS.txt").read_text(encoding="utf-8")
+            self.assertIn("THIRD_PARTY_NOTICES.md", checksums)
             text = output.read_text(encoding="utf-8")
             self.assertIn("1.2.3", text)
             self.assertIn("Mint", text)

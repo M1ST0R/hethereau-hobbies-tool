@@ -161,17 +161,18 @@ jobs:
             if (!(Test-Path "assets/app_icon.ico")) { throw "Failed to generate assets/app_icon.ico" }
             $iconArgs = @("--icon", "assets/app_icon.ico")
           }
-          pyinstaller --noconfirm --clean --onefile --windowed --uac-admin --name "HHT" --collect-all pyautogui --collect-all pytesseract --collect-all pynput --collect-all PIL --collect-all PySide6 --collect-all shiboken6 --hidden-import PySide6.QtQml --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import win32timezone --hidden-import win32gui --hidden-import win32process --hidden-import win32con --add-data "assets;assets" --add-data "qml;qml" --add-data "$tesseractDir;tesseract" @iconArgs hht_qt_main.py
+          pyinstaller --noconfirm --clean --onefile --windowed --uac-admin --name "HHT" --collect-all pyautogui --collect-all pytesseract --collect-all pynput --collect-all PIL --collect-all PySide6 --collect-all shiboken6 --hidden-import PySide6.QtQml --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import win32timezone --hidden-import win32gui --hidden-import win32process --hidden-import win32con --add-data "assets;assets" --add-data "qml;qml" --add-data "THIRD_PARTY_NOTICES.md;licenses" --add-data "$tesseractDir;tesseract" @iconArgs hht_qt_main.py
           New-Item -ItemType Directory -Force release | Out-Null
           $version = "${{ steps.version.outputs.version }}"
           Copy-Item "dist\HHT.exe" "release\Hethereau-HHT-Windows-x64-$version.exe"
+          Copy-Item "THIRD_PARTY_NOTICES.md" "release\THIRD_PARTY_NOTICES-Windows.md"
 
       - name: Build Linux executable and packages
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          pyinstaller --noconfirm --clean --onedir --name HHT --add-data "assets:assets" --add-data "qml:qml" --collect-all pyautogui --collect-all pytesseract --collect-all pynput --collect-all PIL --collect-all Xlib --collect-all PySide6 --collect-all shiboken6 --hidden-import PySide6.QtQml --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import pynput.keyboard._xorg hht_qt_main.py
+          pyinstaller --noconfirm --clean --onedir --name HHT --add-data "assets:assets" --add-data "qml:qml" --add-data "THIRD_PARTY_NOTICES.md:licenses" --collect-all pyautogui --collect-all pytesseract --collect-all pynput --collect-all PIL --collect-all Xlib --collect-all PySide6 --collect-all shiboken6 --hidden-import PySide6.QtQml --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import pynput.keyboard._xorg hht_qt_main.py
 
           VERSION="${{ steps.version.outputs.version }}"
           CHANNEL="${{ steps.version.outputs.channel }}"
@@ -185,7 +186,8 @@ jobs:
 
           mkdir -p release
           PACKAGE_ROOT="$RUNNER_TEMP/hht-deb"
-          install -d "$PACKAGE_ROOT/opt/hethereau-hobbies-tool" "$PACKAGE_ROOT/usr/bin" "$PACKAGE_ROOT/usr/share/applications" "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/apps" "$PACKAGE_ROOT/DEBIAN"
+          install -d "$PACKAGE_ROOT/opt/hethereau-hobbies-tool" "$PACKAGE_ROOT/usr/bin" "$PACKAGE_ROOT/usr/share/applications" "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/apps" "$PACKAGE_ROOT/usr/share/doc/hethereau-hobbies-tool" "$PACKAGE_ROOT/DEBIAN"
+          install -m 644 THIRD_PARTY_NOTICES.md "$PACKAGE_ROOT/usr/share/doc/hethereau-hobbies-tool/THIRD_PARTY_NOTICES.md"
           cp -a dist/HHT/. "$PACKAGE_ROOT/opt/hethereau-hobbies-tool/"
 
           cat > "$PACKAGE_ROOT/usr/bin/hht" <<'LAUNCHER'
@@ -248,6 +250,7 @@ jobs:
           RUN
           chmod +x portable/run.sh
           cp README.md README.ru.md portable/
+          cp THIRD_PARTY_NOTICES.md portable/
           tar -czf "release/Hethereau-HHT-Linux-x86_64-$VERSION.tar.gz" -C portable .
 
       - name: Upload build artifact
