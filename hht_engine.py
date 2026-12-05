@@ -95,14 +95,17 @@ INCOME_REGION = (1380, 70, 200, 58)  # Только числовой счётч�
 ENERGY_REGION = (1235, 8, 245, 65)
 
 MIN_INCOME_TARGET = 100  # Reject clearly truncated OCR denominators such as "1" or "90".
+
+# Game-economy constants: these values can change between NTE versions.
 CLAIM_COST = 24
 SHOP_COST_MAX = 8
 MINIMUM_ENERGY_PER_CYCLE = CLAIM_COST + SHOP_COST_MAX
+MAX_ENERGY_OCR_FAILURES = 8
+
 CLICK_INTERVAL = 0.12  # Reduce dropped hammer inputs caused by overly rapid mouse clicks
 OCR_INTERVAL = 0.55  # One background OCR task at a time.
 SHOP_SETTLE_SECONDS = 1.25
 ENERGY_RETRY_INTERVAL = 1.5
-MAX_ENERGY_OCR_FAILURES = 8
 HOTKEY_DEFAULTS_VERSION = 1
 
 EN_TRANSLATIONS = {
