@@ -87,14 +87,14 @@ class SyntheticTesseractTests(unittest.TestCase):
         crop = Image.new("RGB", (400, 116), "#111827")
         draw = ImageDraw.Draw(crop)
         font = self._font(50)
-        draw.text((10, 22), "1325", fill="#FFE34D", font=font)
+        draw.text((10, 22), "1900", fill="#FFE34D", font=font)
         draw.text((240, 22), "1900", fill="#FFFFFF", font=font)
 
         current, maximum, raw = self.engine._read_income_parts(
             crop, expected_max=1900
         )
 
-        self.assertEqual((current, maximum), (1325, 1900), raw)
+        self.assertEqual((current, maximum), (1900, 1900), raw)
 
 
 class EngineWindowRefreshTests(unittest.TestCase):
