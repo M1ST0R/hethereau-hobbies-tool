@@ -82,7 +82,10 @@ else:
 
 if sys.platform.startswith("linux"):
     try:
-        from Xlib import X, display as xdisplay
+        from Xlib import X as _xlib_X
+        from Xlib import display as _xlib_display
+
+        X, xdisplay = _xlib_X, _xlib_display
     except ImportError:
         X = xdisplay = None
 else:

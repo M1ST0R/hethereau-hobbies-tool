@@ -91,7 +91,7 @@ def ensure_windows_admin() -> bool:
         # The elevated child process has been started; close this unelevated parent.
         return False
 
-    ctypes.windll.user32.MessageBoxW(
+    windll.user32.MessageBoxW(
         None,
         "Administrator privileges are required to send input to elevated applications.\n"
         "Approve the Windows UAC prompt and launch HHT again.",
