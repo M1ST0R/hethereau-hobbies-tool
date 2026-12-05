@@ -94,7 +94,7 @@ class EngineMessageTranslationTests(unittest.TestCase):
                     f"line {line} self.{method}: {type(exc).__name__}: {exc}; {message!r}"
                 )
                 continue
-            if any("\\u0400" <= char <= "\\u04ff" for char in translated):
+            if any("\u0400" <= char <= "\u04ff" for char in translated):
                 untranslated.append(
                     f"line {line} self.{method}: {message!r} -> {translated!r}"
                 )
