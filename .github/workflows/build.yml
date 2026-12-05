@@ -222,7 +222,7 @@ jobs:
           dpkg-deb --contents "$DEB_PACKAGE" > "$RUNNER_TEMP/hht-deb-contents.txt"
           if ! awk '
             {
-              owner_group = ($1 ~ /^l/ ? $2 : $3)
+              owner_group = $2
               if (owner_group != "root/root") {
                 print "Unexpected DEB owner/group: " $0 > "/dev/stderr"
                 invalid = 1
