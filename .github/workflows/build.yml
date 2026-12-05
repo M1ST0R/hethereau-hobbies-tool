@@ -318,6 +318,29 @@ jobs:
       - name: Download and verify Tesseract OCR model
         run: bash android/scripts/download_tesseract_model.sh
 
+      - name: Generate Gradle wrapper and capture model SHA-256
+        working-directory: android
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 9.6.0 --distribution-type bin
+          distribution_sha256="$(curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.6.0-bin.zip.sha256)"
+          distribution_sha256="$(printf '%s' "$distribution_sha256" | tr -d '[:space:]')"
+          echo "distributionSha256Sum=$distribution_sha256" >> gradle/wrapper/gradle-wrapper.properties
+          mkdir -p "$RUNNER_TEMP/hht-gradle-wrapper/gradle/wrapper"
+          cp gradlew gradlew.bat "$RUNNER_TEMP/hht-gradle-wrapper/"
+          cp gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties "$RUNNER_TEMP/hht-gradle-wrapper/gradle/wrapper/"
+          sha256sum app/src/main/assets/tessdata/eng.traineddata > "$RUNNER_TEMP/hht-gradle-wrapper/eng.traineddata.sha256"
+          cat "$RUNNER_TEMP/hht-gradle-wrapper/eng.traineddata.sha256"
+
+      - name: Upload Gradle wrapper bootstrap
+        uses: actions/upload-artifact@v4
+        with:
+          name: hht-gradle-wrapper-bootstrap
+          path: ${{ runner.temp }}/hht-gradle-wrapper/
+          if-no-files-found: error
+          retention-days: 7
+
+
       - name: Test and assemble Android variants
         working-directory: android
         env:
