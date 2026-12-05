@@ -40,7 +40,6 @@ jobs:
         run: |
           set -euo pipefail
           specs=(
-            "actions/checkout v7.0.1"
             "actions/setup-python v5"
             "actions/upload-artifact v4"
             "actions/setup-java v6"
@@ -54,14 +53,14 @@ jobs:
             for spec in "${specs[@]}"; do
               read -r repository tag <<< "$spec"
               refs="$(git ls-remote "https://github.com/$repository.git" "refs/tags/$tag" "refs/tags/$tag^{}")"
-              peeled="$(printf '%s\\n' "$refs" | awk -v ref="refs/tags/$tag^{}" '$2 == ref { print $1; exit }')"
-              direct="$(printf '%s\\n' "$refs" | awk -v ref="refs/tags/$tag" '$2 == ref { print $1; exit }')"
+              peeled="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$tag^{}" '$2 == ref { print $1; exit }')"
+              direct="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$tag" '$2 == ref { print $1; exit }')"
               revision="${peeled:-$direct}"
               if [[ -z "$revision" ]]; then
                 echo "Could not resolve $repository@$tag" >&2
                 exit 1
               fi
-              printf '%s@%s %s\\n' "$repository" "$tag" "$revision"
+              printf '%s@%s %s\n' "$repository" "$tag" "$revision"
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
