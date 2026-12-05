@@ -42,6 +42,7 @@ class HHTBackend(QObject):
         super().__init__()
         self._lock = threading.RLock()
         self._log_lines: list[str] = []
+        self._hotkey_capture_active = False
         configure_tesseract()
         self.core = AutomationEngine(
             on_log=self._receive_engine_log,
@@ -254,6 +255,13 @@ class HHTBackend(QObject):
             f"{display_hotkey(toggle_hotkey)} / {display_hotkey(stop_hotkey)}."
         )
 
+    @Slot(bool)
+    def setHotkeyCaptureActive(self, active: bool) -> None:
+        """Temporarily suppress global shortcuts while QML is recording a key."""
+        self._hotkey_capture_active = bool(active)
+        with self.core.hotkey_lock:
+            self.core.pressed_hotkey_modifiers.clear()
+
     @Slot(str, int, str, int)
     def captureHotkey(self, action: str, key_code: int, key_text: str, modifiers: int) -> None:
         if action not in ("toggle", "stop"):
@@ -266,6 +274,7 @@ class HHTBackend(QObject):
         if shortcut is None:
             self.log("Shift, Ctrl, Alt и Win нельзя назначить отдельно. Удерживай модификатор и нажми другую клавишу.")
             return
+        self.setHotkeyCaptureActive(False)
         if action == "toggle":
             self.setHotkeys(shortcut, self._stop_hotkey)
         else:
@@ -305,6 +314,8 @@ class HHTBackend(QObject):
             return
 
         def on_press(key):
+            if self._hotkey_capture_active:
+                return
             if time.monotonic() < getattr(self.core, "ignore_hotkey_until", 0.0):
                 return
             modifier = modifier_from_pynput_key(key)
