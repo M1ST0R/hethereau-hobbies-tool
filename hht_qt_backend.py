@@ -52,12 +52,12 @@ class HHTBackend(QObject):
         )
         core = self.core
 
-        self._status = core.tr(core.current_status)
-        self._stage = core.tr(core.current_stage)
+        self._status = core.current_status
+        self._stage = core.current_stage
         self._cycles = core.ui_metrics["cycles"]
         self._energy = core.ui_metrics["energy"]
         self._income = core.ui_metrics["income"]
-        self._window_status = core.tr("Поиск HTGame.exe…")
+        self._window_status = "Поиск HTGame.exe…"
         self._game_connected = False
         self._language = core.language
         self._theme = core.theme_mode
@@ -73,11 +73,11 @@ class HHTBackend(QObject):
 
     @Property(str, notify=statusChanged)
     def status(self) -> str:
-        return self._status
+        return self.core.tr(self._status)
 
     @Property(str, notify=statusChanged)
     def stage(self) -> str:
-        return self._stage
+        return self.core.tr(self._stage)
 
     @Property(str, notify=metricsChanged)
     def cycles(self) -> str:
@@ -93,7 +93,7 @@ class HHTBackend(QObject):
 
     @Property(str, notify=windowChanged)
     def windowStatus(self) -> str:
-        return self._window_status
+        return self.core.tr(self._window_status)
 
     @Property(bool, notify=windowChanged)
     def gameConnected(self) -> bool:
@@ -157,9 +157,9 @@ class HHTBackend(QObject):
         self.logsChanged.emit()
 
     def _receive_engine_status(self, status: str, stage: str | None = None) -> None:
-        self._status = self.core.tr(status)
+        self._status = status
         if stage is not None:
-            self._stage = self.core.tr(stage)
+            self._stage = stage
         self.statusChanged.emit()
         self.runStateChanged.emit()
 
@@ -173,7 +173,7 @@ class HHTBackend(QObject):
         self.metricsChanged.emit()
 
     def _receive_engine_window_status(self, text: str, found: bool) -> None:
-        self._window_status = self.core.tr(text)
+        self._window_status = text
         self._game_connected = bool(found)
         self.windowChanged.emit()
 
@@ -216,6 +216,8 @@ class HHTBackend(QObject):
         self.core._save_preferences()
         self._rebuild_translated_logs()
         self.languageChanged.emit()
+        self.statusChanged.emit()
+        self.windowChanged.emit()
 
     def _rebuild_translated_logs(self) -> None:
         with self._lock:
