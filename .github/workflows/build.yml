@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest build for each ref. A new push supersedes older CI runs
+# for the same branch/tag instead of consuming runners with stale commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build ${{ matrix.label }}
