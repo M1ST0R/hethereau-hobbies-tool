@@ -82,11 +82,13 @@ class SyntheticTesseractTests(unittest.TestCase):
         self.assertEqual((current, maximum), (292, 700), raw)
 
     def test_read_income_parts_from_synthetic_yellow_and_white_digits(self):
-        crop = Image.new("RGB", (200, 58), "#111827")
+        # Use a double-resolution crop so the synthetic glyphs are large enough
+        # for both the Windows and Linux Tesseract builds.
+        crop = Image.new("RGB", (400, 116), "#111827")
         draw = ImageDraw.Draw(crop)
-        font = self._font(25)
-        draw.text((5, 10), "1325", fill="#FFD94A", font=font)
-        draw.text((117, 10), "1900", fill="#FFFFFF", font=font)
+        font = self._font(50)
+        draw.text((10, 22), "1325", fill="#FFE34D", font=font)
+        draw.text((240, 22), "1900", fill="#FFFFFF", font=font)
 
         current, maximum, raw = self.engine._read_income_parts(
             crop, expected_max=1900
@@ -157,6 +159,7 @@ class RewardClaimVerificationTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
         self.engine = create_engine(os.path.join(self.temp_dir.name, "app_config.json"))
+        self.engine._config_path = lambda: os.path.join(self.temp_dir.name, "app_config.json")
         self.engine.stop_event = threading.Event()
         self.engine.worker_error = None
         self.engine.game_screen_context = "reward_screen"
@@ -188,7 +191,7 @@ class RewardClaimVerificationTests(unittest.TestCase):
         self.assertTrue(self.engine._confirm_reward_claim(timeout=8.0))
         self.assertEqual(len(self.clicks), 1)
         self.assertEqual(self.clicks[0][0], "Получить")
-        self.assertTrue(any("Получение награды подтверждено" in item for item in self.log_messages))
+        self.assertTrue(any("Получение награды подтверждено" in item for item in self.engine.log_messages))
 
     def test_zero_timeout_expires_before_sending_a_claim_click(self):
         before = Image.new("RGB", (REFERENCE_WIDTH, REFERENCE_HEIGHT), "#101010")
@@ -198,7 +201,7 @@ class RewardClaimVerificationTests(unittest.TestCase):
 
         self.assertFalse(self.engine._confirm_reward_claim(timeout=0.0))
         self.assertEqual(self.clicks, [])
-        self.assertTrue(any("Время проверки награды истекло" in item for item in self.log_messages))
+        self.assertTrue(any("Время проверки награды истекло" in item for item in self.engine.log_messages))
 
 
 if __name__ == "__main__":
