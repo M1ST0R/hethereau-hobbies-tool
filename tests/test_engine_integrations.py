@@ -19,6 +19,7 @@ from hht_engine import (
     AutomationEngine,
     DEFAULT_POINTS,
     ENERGY_REGION,
+    has_energy_to_start,
     REFERENCE_HEIGHT,
     REFERENCE_WIDTH,
 )
@@ -41,6 +42,15 @@ def create_engine(config_path: str, **kwargs) -> AutomationEngine:
 
 
 @unittest.skipUnless(TESSERACT_PATH, "Tesseract OCR is not installed")
+class EnergyStartThresholdTests(unittest.TestCase):
+    def test_only_zero_or_unknown_energy_blocks_start(self):
+        for energy in (1, 2, 8, 24, 31, 32, 700):
+            with self.subTest(energy=energy):
+                self.assertTrue(has_energy_to_start(energy))
+        self.assertFalse(has_energy_to_start(0))
+        self.assertFalse(has_energy_to_start(None))
+
+
 class SyntheticTesseractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
