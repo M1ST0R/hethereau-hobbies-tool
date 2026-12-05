@@ -146,8 +146,8 @@ chmod +x start.sh
 
 | Action | Control |
 |---|---|
-| Start / pause | Selected key in **Settings** |
-| Stop automation | Selected key in **Settings** |
+| Start / pause | `Insert` by default; configurable in **Settings** |
+| Stop automation | `Delete` by default; configurable in **Settings** |
 | Emergency stop | Move the cursor to the top-left screen corner |
 | Change language | Language dropdown in the header |
 | Change appearance | Light / Dark switch in the header |
