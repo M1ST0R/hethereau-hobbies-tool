@@ -79,6 +79,7 @@ def ensure_windows_admin() -> bool:
             None, "runas", executable, parameters, working_directory, 1
         )
     except Exception as exc:
+        # ShellExecute failures are reported directly to the user in a native UAC error dialog.
         windll.user32.MessageBoxW(
             None,
             f"{APP_TITLE} needs administrator privileges on Windows.\n\n{exc}",

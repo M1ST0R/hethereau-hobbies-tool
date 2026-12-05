@@ -20,8 +20,8 @@ from hht_hotkeys import (
 )
 try:
     from pynput import keyboard
-# Global hotkeys are optional when pynput cannot attach to this desktop session.
 except Exception:
+    # The backend reports that global shortcuts are unavailable and keeps GUI controls usable.
     keyboard = None
 
 
