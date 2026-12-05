@@ -1415,6 +1415,7 @@ class AutomationEngine:
         expected_max: int | None = None,
         min_max: int = 1,
         captured=None,
+        minimum_current: int | None = None,
     ) -> tuple[int | None, int | None, str]:
         """Read a changing current/maximum counter from one independent capture.
 
@@ -1458,7 +1459,7 @@ class AutomationEngine:
         if debug_name == "income":
             return self._read_income_parts(
                 crop, min_max=min_max, expected_max=expected_max,
-                debug_context=context_image,
+                debug_context=context_image, minimum_current=minimum_current,
             )
 
         gray = ImageOps.autocontrast(crop.convert("L"))
@@ -1530,6 +1531,7 @@ class AutomationEngine:
     def _read_income_parts(
         self, crop: Image.Image, min_max: int = 100, expected_max: int | None = None,
         debug_context: Image.Image | None = None,
+        minimum_current: int | None = None,
     ) -> tuple[int | None, int | None, str]:
         """Read yellow current income and the white level target separately.
 
@@ -1698,14 +1700,22 @@ class AutomationEngine:
             )
 
         upper_plausible = max(target * 3, target + 1000)
+        # Income is monotonic during one challenge. A previous confirmed value
+        # prevents short OCR fragments (for example 7 or 21 instead of 1700)
+        # from being accepted as a fresh counter reading.
+        lower_plausible = 0
+        if minimum_current is not None:
+            regression_tolerance = max(25, round(target * 0.01))
+            lower_plausible = max(0, minimum_current - regression_tolerance)
         valid_current = [
             item for item in current_candidates
-            if 0 <= item[0] <= upper_plausible
+            if lower_plausible <= item[0] <= upper_plausible
         ]
         if not valid_current:
             details = (
-                f"цель {target} распознана, числитель нет "
-                f"(yellow_px={yellow_pixel_count}, relaxed_px={relaxed_pixel_count})"
+                f"цель {target} распознана, числитель не подтверждён "
+                f"(допустимо {lower_plausible}..{upper_plausible}; "
+                f"yellow_px={yellow_pixel_count}, relaxed_px={relaxed_pixel_count})"
             )
             if diagnostics:
                 details += "; " + "; ".join(diagnostics[-10:])
@@ -1737,12 +1747,18 @@ class AutomationEngine:
             f"{current}/{target}; источник={method}; target votes={votes}",
         )
 
-    def read_income(self, expected_max: int | None = None, captured=None):
+    def read_income(
+        self,
+        expected_max: int | None = None,
+        captured=None,
+        minimum_current: int | None = None,
+    ):
         # The denominator is level-specific (for example 1100 or 1900).
         # Once detected, pass it back to avoid repeating OCR on static digits.
         current, maximum, raw = self._read_ratio(
             INCOME_REGION, "income", expected_max=expected_max,
-            min_max=MIN_INCOME_TARGET, captured=captured
+            min_max=MIN_INCOME_TARGET, captured=captured,
+            minimum_current=minimum_current,
         )
         if current is not None and maximum is not None:
             self.set_metric("income", f"{current:,} / {maximum:,}")
@@ -2432,10 +2448,17 @@ class AutomationEngine:
                 income_thread: threading.Thread | None = None
                 income_result: dict[str, Any] | None = None
 
-                def read_income_background(target: int, output: dict[str, Any]) -> None:
+                def read_income_background(
+                    target: int,
+                    minimum_current: int,
+                    output: dict[str, Any],
+                ) -> None:
                     started = self._perf_counter()
                     try:
-                        output["result"] = self.read_income(expected_max=target)
+                        output["result"] = self.read_income(
+                            expected_max=target,
+                            minimum_current=minimum_current,
+                        )
                     except Exception as exc:
                         # Transfer the worker exception to the main loop, which formats the OCR failure.
                         output["error"] = exc
@@ -2621,7 +2644,7 @@ class AutomationEngine:
                         income_result = {}
                         income_thread = threading.Thread(
                             target=read_income_background,
-                            args=(active_income_target, income_result),
+                            args=(active_income_target, last_income_value, income_result),
                             daemon=True,
                             name="HHT-Income-OCR-Precision",
                         )
@@ -2634,7 +2657,7 @@ class AutomationEngine:
                         income_result = {}
                         income_thread = threading.Thread(
                             target=read_income_background,
-                            args=(active_income_target, income_result),
+                            args=(active_income_target, last_income_value, income_result),
                             daemon=True,
                             name="HHT-Income-OCR",
                         )
