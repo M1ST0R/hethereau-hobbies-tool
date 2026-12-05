@@ -87,7 +87,7 @@ class BackendLanguagePropertyTests(unittest.TestCase):
         with (
             patch("hht_qt_backend.AutomationEngine", FakeEngine),
             patch("hht_qt_backend.keyboard", FakeKeyboard),
-            patch("hht_qt_backend.time.monotonic", side_effect=[1.0, 2.0]),
+            patch("hht_qt_backend.time.monotonic", side_effect=[1.0, 1.1, 2.0, 2.1]),
         ):
             backend = HHTBackend()
             listener = backend.core.hotkey_listener
