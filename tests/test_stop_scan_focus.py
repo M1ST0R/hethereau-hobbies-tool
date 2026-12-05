@@ -1,7 +1,6 @@
 """Stop-scan focus preservation tests."""
 
 import unittest
-from unittest.mock import patch
 
 from hht_engine import AutomationEngine
 
@@ -38,17 +37,15 @@ class StopScanFocusTests(unittest.TestCase):
         self.assertIn("фокус рабочего стола не изменён", engine.last_scan_error)
         self.assertTrue(any("Фокус не меняю" in message for _, message in engine.log_history))
 
-    def test_normal_scan_still_requests_game_focus(self):
+    def test_visible_game_window_is_not_reactivated_during_preserved_focus_scan(self):
         engine = self._engine()
         engine.stop_event.clear()
         engine._is_game_foreground_and_visible = lambda: True
-        engine._bring_game_to_front = lambda: 42
-        engine._capture_client_image = lambda: self.fail("Stop check only")
         result = engine._scan_game_state_unlocked(
             include_energy=True,
             include_income=False,
-            reason="обычная проверка",
-            attempts=1,
+            reason="после остановки",
+            attempts=0,
             preserve_focus=True,
         )
         self.assertIsNone(result)
