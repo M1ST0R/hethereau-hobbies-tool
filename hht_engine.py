@@ -8,6 +8,8 @@ import os
 import re
 import subprocess
 import sys
+import shutil
+import tempfile
 import threading
 import time
 from datetime import datetime
@@ -329,6 +331,7 @@ class AutomationEngine:
         self.current_stage = "Ожидание запуска"
         self.log_history: list[tuple[str, str]] = []
         self.closed = False
+        self._preferences_lock = threading.RLock()
 
         self.language = self._load_language()
         self.theme_mode = self._load_theme()
@@ -457,11 +460,32 @@ class AutomationEngine:
         return os.path.join(app_dir, "app_config.json")
 
     def _read_preferences(self) -> dict:
+        config_path = self._config_path()
         try:
-            with open(self._config_path(), "r", encoding="utf-8") as config_file:
-                value = json.load(config_file)
-                return value if isinstance(value, dict) else {}
-        except Exception as exc:
+            with self._preferences_lock:
+                with open(config_path, "r", encoding="utf-8") as config_file:
+                    value = json.load(config_file)
+                    return value if isinstance(value, dict) else {}
+        except FileNotFoundError:
+            return {}
+        except json.JSONDecodeError as exc:
+            corrupt_path = config_path + ".corrupt"
+            try:
+                if os.path.exists(corrupt_path):
+                    suffix = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                    corrupt_path = f"{corrupt_path}.{suffix}"
+                shutil.copy2(config_path, corrupt_path)
+                logging.getLogger(__name__).warning(
+                    "Corrupt app preferences were preserved at %s (%s: %s)",
+                    corrupt_path, type(exc).__name__, exc,
+                )
+            except OSError as backup_exc:
+                logging.getLogger(__name__).exception(
+                    "Could not preserve corrupt app preferences (%s): %s",
+                    type(backup_exc).__name__, backup_exc,
+                )
+            return {}
+        except OSError as exc:
             logging.getLogger(__name__).debug(
                 "Could not read app preferences (%s): %s",
                 type(exc).__name__, exc, exc_info=True,
@@ -477,19 +501,45 @@ class AutomationEngine:
         return value if value in ("light", "dark") else "dark"
 
     def _save_preferences(self):
+        config_path = self._config_path()
+        temporary_path = None
         try:
-            preferences = self._read_preferences()
-            preferences.update({"language": self.language, "theme": self.theme_mode})
-            if hasattr(self, "toggle_hotkey"):
-                preferences["toggle_hotkey"] = self.toggle_hotkey
-            if hasattr(self, "stop_hotkey"):
-                preferences["stop_hotkey"] = self.stop_hotkey
-            if hasattr(self, "hotkey_defaults_version"):
-                preferences["hotkey_defaults_version"] = self.hotkey_defaults_version
-            with open(self._config_path(), "w", encoding="utf-8") as config_file:
-                json.dump(preferences, config_file, ensure_ascii=False, indent=2)
+            with self._preferences_lock:
+                preferences = self._read_preferences()
+                preferences.update({"language": self.language, "theme": self.theme_mode})
+                if hasattr(self, "toggle_hotkey"):
+                    preferences["toggle_hotkey"] = self.toggle_hotkey
+                if hasattr(self, "stop_hotkey"):
+                    preferences["stop_hotkey"] = self.stop_hotkey
+                if hasattr(self, "hotkey_defaults_version"):
+                    preferences["hotkey_defaults_version"] = self.hotkey_defaults_version
+
+                directory = os.path.dirname(config_path)
+                descriptor, temporary_path = tempfile.mkstemp(
+                    prefix=".app_config.", suffix=".tmp", dir=directory
+                )
+                with os.fdopen(descriptor, "w", encoding="utf-8") as config_file:
+                    json.dump(preferences, config_file, ensure_ascii=False, indent=2)
+                    config_file.flush()
+                    os.fsync(config_file.fileno())
+                os.replace(temporary_path, config_path)
+                temporary_path = None
         except Exception as exc:
-            self.log(f"Не удалось сохранить настройки интерфейса: {exc}")
+            self.log(
+                f"Не удалось атомарно сохранить настройки интерфейса: "
+                f"{type(exc).__name__}: {exc}"
+            )
+        finally:
+            if temporary_path is not None:
+                try:
+                    os.unlink(temporary_path)
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    logging.getLogger(__name__).debug(
+                        "Could not remove temporary preferences file (%s): %s",
+                        type(exc).__name__, exc, exc_info=True,
+                    )
 
     def tr(self, text: str) -> str:
         """Translate UI text to the selected language."""
