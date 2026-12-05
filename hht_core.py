@@ -80,7 +80,7 @@ def ensure_windows_admin() -> bool:
     except Exception as exc:
         ctypes.windll.user32.MessageBoxW(
             None,
-            f"{APP_TITLE} needs administrator privileges on Windows.\\n\\n{exc}",
+            f"{APP_TITLE} needs administrator privileges on Windows.\n\n{exc}",
             APP_TITLE,
             0x10,
         )
@@ -92,7 +92,7 @@ def ensure_windows_admin() -> bool:
 
     ctypes.windll.user32.MessageBoxW(
         None,
-        "Administrator privileges are required to send input to elevated applications.\\n"
+        "Administrator privileges are required to send input to elevated applications.\n"
         "Approve the Windows UAC prompt and launch HHT again.",
         APP_TITLE,
         0x10,
