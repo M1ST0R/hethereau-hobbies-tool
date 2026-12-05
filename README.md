@@ -111,7 +111,7 @@ The Android app is included in the unified release. Install `Hethereau-HHT-Andro
 4. Wait until HHT finds `HTGame.exe`.
 5. Press **Start**. Change global shortcuts from the **Settings** section when needed.
 
-The packaged EXE contains a `requireAdministrator` manifest. To run from source, use `start.bat`; it requests elevation before installing Python dependencies.
+The packaged EXE contains a `requireAdministrator` manifest. To run from source, use `start.bat`; it creates `.venv` and installs dependencies without elevation. The application requests UAC elevation only when it starts.
 
 ### Linux (Debian / Ubuntu, X11)
 
