@@ -186,7 +186,13 @@ jobs:
             " Desktop automation toolkit for hobbies in Neverness to Everness." \
             > "$PACKAGE_ROOT/DEBIAN/control"
 
-          dpkg-deb --build "$PACKAGE_ROOT" "release/hethereau-hobbies-tool_${DEB_VERSION}_amd64.deb"
+          DEB_PACKAGE="release/hethereau-hobbies-tool_${DEB_VERSION}_amd64.deb"
+          dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$DEB_PACKAGE"
+          dpkg-deb --contents "$DEB_PACKAGE" > "$RUNNER_TEMP/hht-deb-contents.txt"
+          if ! awk '$3 != "root/root" { print "Unexpected DEB owner/group: " $0 > "/dev/stderr"; invalid=1 } END { exit invalid }' "$RUNNER_TEMP/hht-deb-contents.txt"; then
+            echo "DEB package contains entries not owned by root:root." >&2
+            exit 1
+          fi
 
           mkdir -p portable
           cp -a dist/HHT portable/HHT
