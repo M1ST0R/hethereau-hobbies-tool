@@ -208,17 +208,17 @@ HHT uses a simple SemVer-based two-channel workflow.
 
 | Channel | Version example | How it is created | Where to get it |
 |---|---|---|---|
-| **DEV** | `0.3.0-dev.142+1a2b3c4` | Every push to `main` (also PR/manual CI runs) | GitHub Actions artifacts |
-| **Release** | `0.3.0` | Run the workflow with a release version, or push a `v0.3.0` tag | GitHub Releases |
-| **Prerelease** | `0.4.0-beta.1` | Run the workflow with a prerelease version, or push a `v0.4.0-beta.1` tag | GitHub Releases, marked as prerelease |
+| **DEV** | `1.0.0-dev.142+1a2b3c4` | Every push to `main` (also PR/manual CI runs) | GitHub Actions artifacts |
+| **Release** | `1.0.0` | Run the workflow with a release version, or push a `v1.0.0` tag | GitHub Releases |
+| **Prerelease** | `1.1.0-beta.1` | Run the workflow with a prerelease version, or push a `v1.1.0-beta.1` tag | GitHub Releases, marked as prerelease |
 
 ### Create a release from GitHub Actions
 
 1. Open **Actions → Build HHT packages → Run workflow**.
 2. Select the branch to release (normally `main`).
 3. Enter a version in **Release version**, without the leading `v`:
-   - `0.3.0` for a stable release;
-   - `0.4.0-beta.1` for a prerelease.
+   - `1.0.0` for a stable release;
+   - `1.1.0-beta.1` for a prerelease.
 4. Click **Run workflow**.
 
 HHT builds four release packages (Windows EXE, Debian/Ubuntu DEB, portable Linux TAR.GZ, and a signed Android APK), verifies that all four exist, creates a `SHA256SUMS.txt` file, prepares curated release notes, and publishes them together in GitHub Releases. A version-specific file in `docs/releases/vVERSION.md` is used when present; otherwise the shared `docs/releases/TEMPLATE.md` is used. The version tag is published only after desktop and Android builds plus package/signature validation succeed.
@@ -227,7 +227,7 @@ Leave **Release version** empty to create a DEV build only. No Git tag or Releas
 
 ### Version rules
 
-- Use `MAJOR.MINOR.PATCH`, for example `0.3.0`.
+- Use `MAJOR.MINOR.PATCH`, for example `1.0.0`.
 - Increase **PATCH** for fixes, **MINOR** for backwards-compatible features, and **MAJOR** for breaking changes.
 - Use suffixes such as `-alpha.1`, `-beta.1`, or `-rc.1` for prereleases.
 - The app's **About** window shows the exact build version and whether it is DEV or Release.

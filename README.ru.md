@@ -206,17 +206,17 @@ HHT использует SemVer и два основных канала сбор
 
 | Канал | Пример версии | Как создаётся | Где скачать |
 |---|---|---|---|
-| **DEV** | `0.3.0-dev.142+1a2b3c4` | Каждый push в `main` (также PR и ручные CI-запуски) | Артефакты GitHub Actions |
-| **Release** | `0.3.0` | Запуск workflow с номером релиза или push тега `v0.3.0` | GitHub Releases |
-| **Prerelease** | `0.4.0-beta.1` | Запуск workflow с prerelease-версией или push тега `v0.4.0-beta.1` | GitHub Releases с пометкой prerelease |
+| **DEV** | `1.0.0-dev.142+1a2b3c4` | Каждый push в `main` (также PR и ручные CI-запуски) | Артефакты GitHub Actions |
+| **Release** | `1.0.0` | Запуск workflow с номером релиза или push тега `v1.0.0` | GitHub Releases |
+| **Prerelease** | `1.1.0-beta.1` | Запуск workflow с prerelease-версией или push тега `v1.1.0-beta.1` | GitHub Releases с пометкой prerelease |
 
 ### Создать релиз через GitHub Actions
 
 1. Открой **Actions → Build HHT packages → Run workflow**.
 2. Выбери ветку, из которой выпускать версию (обычно `main`).
 3. В поле **Release version** введи версию без начальной буквы `v`:
-   - `0.3.0` — стабильный релиз;
-   - `0.4.0-beta.1` — предварительный релиз.
+   - `1.0.0` — стабильный релиз;
+   - `1.1.0-beta.1` — предварительный релиз.
 4. Нажми **Run workflow**.
 
 HHT соберёт четыре пакета (Windows EXE, Debian/Ubuntu DEB, переносимый Linux TAR.GZ и подписанный Android APK), проверит наличие всех файлов и подпись Android, создаст `SHA256SUMS.txt`, подготовит заметки и опубликует всё вместе в GitHub Releases. Если существует `docs/releases/vVERSION.md`, используется он; иначе применяется `docs/releases/TEMPLATE.md`. Тег создаётся только после успешной сборки всех платформ и проверки пакетов.
@@ -227,7 +227,7 @@ HHT соберёт четыре пакета (Windows EXE, Debian/Ubuntu DEB, п
 
 ### Правила версий
 
-- Формат: `MAJOR.MINOR.PATCH`, например `0.3.0`.
+- Формат: `MAJOR.MINOR.PATCH`, например `1.0.0`.
 - **PATCH** — исправления, **MINOR** — новые совместимые возможности, **MAJOR** — несовместимые изменения.
 - Для предварительных версий используй суффиксы `-alpha.1`, `-beta.1` или `-rc.1`.
 - В окне **«О программе»** отображаются точная версия сборки и её канал — DEV или Release.

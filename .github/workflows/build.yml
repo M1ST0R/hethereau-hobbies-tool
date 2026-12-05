@@ -61,7 +61,8 @@ jobs:
             $channel = "release"
             $createTag = "true"
           } else {
-            $version = "0.3.0-dev.$($env:GITHUB_RUN_NUMBER)+$($env:GITHUB_SHA.Substring(0,7))"
+            $baseVersion = (Get-Content "VERSION" -Raw).Trim()
+            $version = "$baseVersion-dev.$($env:GITHUB_RUN_NUMBER)+$($env:GITHUB_SHA.Substring(0,7))"
             $channel = "dev"
           }
 
@@ -253,7 +254,8 @@ jobs:
             VERSION="$RELEASE_VERSION"
             CHANNEL="release"
           else
-            VERSION="1.0.0-dev.${GITHUB_RUN_NUMBER}+${GITHUB_SHA:0:7}"
+            BASE_VERSION="$(tr -d '[:space:]' < ../VERSION)"
+            VERSION="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}+${GITHUB_SHA:0:7}"
           fi
 
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
