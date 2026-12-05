@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <permission android:name="${applicationId}.permission.INTERNAL_CONTROL" android:protectionLevel="signature"/>
     <uses-permission android:name="${applicationId}.permission.INTERNAL_CONTROL"/>
-    <application android:allowBackup="false" android:label="HHT Mobile" android:supportsRtl="true" android:theme="@style/AppTheme" android:icon="@drawable/hht_app_icon" android:roundIcon="@drawable/hht_app_icon">
+    <application android:allowBackup="false" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/AppTheme" android:icon="@drawable/hht_app_icon" android:roundIcon="@drawable/hht_app_icon">
         <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
