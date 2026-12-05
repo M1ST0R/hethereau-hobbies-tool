@@ -244,6 +244,7 @@ The original HHT launcher artwork is stored in `assets/app_icon.png`. Windows pa
 ## Credits
 
 - UI glyphs: [Google Material Symbols Outlined](https://github.com/google/material-design-icons), licensed under Apache License 2.0. See [LICENSE-MATERIAL-SYMBOLS.txt](LICENSE-MATERIAL-SYMBOLS.txt).
+- Third-party runtime and asset licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The LGPL/GPL dependency inventory requires owner legal review before redistribution.
 - HHT source code: MIT. See [LICENSE](LICENSE).
 
 ---
