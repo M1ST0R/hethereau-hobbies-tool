@@ -41,6 +41,11 @@ def _get_pyautogui():
         try:
             import pyautogui as pyautogui_module
         except Exception as exc:
+            # Keep the original cause on the RuntimeError and record why lazy desktop setup failed.
+            logging.getLogger(__name__).debug(
+                "PyAutoGUI initialization failed (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
             raise RuntimeError(
                 "PyAutoGUI could not initialize desktop input/capture. "
                 "Check that an interactive desktop session is available."
@@ -618,6 +623,7 @@ class AutomationEngine:
             (r"^Забираю награду: попытка (\d+)/(\d+), удержание кнопки (.*) с\.$", r"Claiming reward: attempt \1/\2, button hold \3 s."),
             (r"^После попытки (\d+) кнопка «Получить» визуально не изменилась \((.*)\); проверю повторное нажатие\.$", r"After attempt \1, the “Claim” button did not visibly change (\2); checking another press."),
             (r"^Не удалось атомарно сохранить настройки интерфейса: (.*): (.*)$", r"Could not atomically save interface preferences: \1: \2"),
+            (r"^Не удалось запустить поток автоматизации: (.*): (.*)$", r"Could not start automation worker thread: \1: \2"),
             (r"^Скан не подтверждён\. Возобновление потребует повторной проверки\.$", r"Scan not confirmed. Resuming will require another check."),
             (r"^Показатели сверены\. Используй выбранную клавишу запуска для продолжения\.$", r"Counters verified. Use the configured start key to continue."),
             (r"^Не найден psutil\. Проверь requirements\.txt\.$", r"psutil is not installed. Check requirements.txt."),
@@ -774,7 +780,11 @@ class AutomationEngine:
         self.worker_thread = threading.Thread(target=self._worker_entry, daemon=True)
         try:
             self.worker_thread.start()
-        except Exception:
+        except Exception as exc:
+            self.log(
+                f"Не удалось запустить поток автоматизации: "
+                f"{type(exc).__name__}: {exc}"
+            )
             self._on_worker_finished()
             raise
 
