@@ -25,9 +25,11 @@ jobs:
           - os: windows-latest
             label: Windows x64
             artifact: windows-x64
+            python-version: "3.11"
           - os: ubuntu-22.04
-            label: Linux x86_64
+            label: Linux x86_64 (Python 3.10)
             artifact: linux-x86_64
+            python-version: "3.10"
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -72,7 +74,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.11"
+          python-version: "${{ matrix.python-version }}"
           cache: pip
 
       - name: Resolve application version
