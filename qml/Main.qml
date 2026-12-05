@@ -24,6 +24,7 @@ ApplicationWindow {
     property string currentPage: "owner"
     property string language: backend.language
     property string activeHotkeyCapture: ""
+    property int logsOverflowCount: 0
 
     // Shared visual system. New module pages should reuse these tokens.
     readonly property color bg: darkMode ? "#0A0E18" : "#F2F4FA"
@@ -129,6 +130,22 @@ ApplicationWindow {
                     logFlick.contentY = Math.max(0, logFlick.contentHeight - logFlick.height)
                 })
             }
+        }
+
+        function onLogAdded(line) {
+            logsArea.append(line)
+            if (backend.logCount >= 5000) {
+                root.logsOverflowCount += 1
+                if (root.logsOverflowCount >= 100) {
+                    logsArea.text = backend.logsText
+                    root.logsOverflowCount = 0
+                }
+            }
+        }
+
+        function onLogsReset() {
+            logsArea.text = backend.logsText
+            root.logsOverflowCount = 0
         }
     }
 
@@ -1895,10 +1912,10 @@ RowLayout {
                                         id: logsArea
                                         width: logFlick.width
                                         height: Math.max(logFlick.height, contentHeight + topPadding + bottomPadding)
-                                        text: backend.logsText
                                         readOnly: true
                                         selectByMouse: true
                                         selectByKeyboard: true
+                                        Component.onCompleted: text = backend.logsText
                                         wrapMode: TextEdit.Wrap
                                         color: root.darkMode ? "#DDE6F8" : "#26334B"
                                         selectedTextColor: "#FFFFFF"
