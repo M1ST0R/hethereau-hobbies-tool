@@ -117,6 +117,25 @@ class SyntheticTesseractTests(unittest.TestCase):
 
         self.assertEqual((current, maximum), (1325, 1900), raw)
 
+    def test_income_ocr_rejects_truncated_value_below_previous_progress(self):
+        crop = Image.new("RGB", (400, 116), "#111827")
+        draw = ImageDraw.Draw(crop)
+        font = self._font(50)
+        draw.text((10, 22), "1700", fill="#FFE34D", font=font)
+
+        # Simulate the failure observed in-game: the OCR engine sees only
+        # the final digit(s), although the previous confirmed counter was 1700.
+        with patch("hht_engine.pytesseract.image_to_string", return_value="7"):
+            current, maximum, raw = self.engine._read_income_parts(
+                crop,
+                expected_max=1900,
+                minimum_current=1700,
+            )
+
+        self.assertIsNone(current, raw)
+        self.assertEqual(maximum, 1900, raw)
+        self.assertIn("не подтверждён", raw)
+
 
 class EngineWindowRefreshTests(unittest.TestCase):
     def setUp(self):
