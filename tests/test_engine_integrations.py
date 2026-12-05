@@ -165,6 +165,89 @@ class EngineWindowRefreshTests(unittest.TestCase):
         self.assertEqual(self.window_events[-1][1], True)
         self.assertIn("1600 × 900", self.window_events[-1][0])
 
+    @unittest.skipUnless(os.name != "nt" and sys.platform.startswith("linux"), "X11 window discovery test")
+    def test_refresh_game_window_enumerates_htgame_through_xlib(self):
+        class FakeWindow:
+            id = 501
+
+            def query_tree(self):
+                return SimpleNamespace(children=[])
+
+            def get_attributes(self):
+                return SimpleNamespace(map_state=2)
+
+            def get_full_property(self, atom, _property_type):
+                if atom == "_NET_WM_PID":
+                    return SimpleNamespace(value=[202])
+                if atom == "_NET_WM_NAME":
+                    return SimpleNamespace(value=b"Neverness to Everness")
+                return None
+
+            def get_geometry(self):
+                return SimpleNamespace(width=1600, height=900)
+
+            def get_wm_name(self):
+                return "Neverness to Everness"
+
+        window = FakeWindow()
+
+        class FakeRoot:
+            def query_tree(self):
+                return SimpleNamespace(children=[window])
+
+            def get_full_property(self, atom, _property_type):
+                if atom == "_NET_ACTIVE_WINDOW":
+                    return SimpleNamespace(value=[501])
+                return None
+
+            def translate_coords(self, _window, _x, _y):
+                return SimpleNamespace(x=120, y=80)
+
+        root = FakeRoot()
+
+        class FakeDisplay:
+            def __init__(self):
+                self.closed = False
+
+            def screen(self):
+                return SimpleNamespace(root=root)
+
+            def intern_atom(self, name):
+                return name
+
+            def close(self):
+                self.closed = True
+
+        display = FakeDisplay()
+        fake_process = SimpleNamespace(
+            name=lambda: "game",
+            exe=lambda: "/opt/nte/HTGame.exe",
+            cmdline=lambda: ["/opt/nte/HTGame.exe"],
+        )
+        fake_psutil = SimpleNamespace(
+            Process=lambda _pid: fake_process,
+            NoSuchProcess=type("NoSuchProcess", (Exception,), {}),
+            AccessDenied=type("AccessDenied", (Exception,), {}),
+            ZombieProcess=type("ZombieProcess", (Exception,), {}),
+        )
+        fake_xdisplay = SimpleNamespace(Display=lambda: display)
+        fake_x = SimpleNamespace(IsViewable=2, AnyPropertyType=0)
+
+        with (
+            patch("hht_engine.os.name", "posix"),
+            patch("hht_engine.sys.platform", "linux"),
+            patch("hht_engine.psutil", fake_psutil),
+            patch("hht_engine.xdisplay", fake_xdisplay),
+            patch("hht_engine.X", fake_x),
+        ):
+            hwnd = self.engine.refresh_game_window(silent=False)
+
+        self.assertEqual(hwnd, 501)
+        self.assertEqual(self.engine.game_hwnd, 501)
+        self.assertEqual(self.engine.game_pid, 202)
+        self.assertEqual(self.window_events[-1], ("Neverness to Everness  ·  1600 × 900", True))
+        self.assertTrue(display.closed)
+
     def test_refresh_game_window_reports_missing_process_library(self):
         with patch("hht_engine.psutil", None):
             hwnd = self.engine.refresh_game_window(silent=False)
