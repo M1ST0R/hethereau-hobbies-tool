@@ -735,6 +735,7 @@ class AutomationEngine:
                     reason="после остановки",
                     attempts=2,
                     allow_when_stopped=True,
+                    preserve_focus=True,
                 )
                 if result is None:
                     self.log(
@@ -1038,6 +1039,78 @@ class AutomationEngine:
             raise RuntimeError(f"Окно {TARGET_EXE} не найдено. Открой игру и нажми «Обновить окно».")
         return hwnd
 
+    def _is_game_foreground_and_visible(self) -> bool:
+        """Check active focus and client-center visibility without changing focus."""
+        try:
+            hwnd, screen_left, screen_top, width, height = self._client_geometry()
+            center = (screen_left + width // 2, screen_top + height // 2)
+            if os.name == "nt":
+                foreground = win32gui.GetForegroundWindow()
+                foreground_root = win32gui.GetAncestor(foreground, win32con.GA_ROOT)
+                if foreground_root != hwnd:
+                    return False
+                top_window = win32gui.WindowFromPoint(center)
+                top_root = win32gui.GetAncestor(top_window, win32con.GA_ROOT)
+                return top_root == hwnd
+
+            dpy = xdisplay.Display()
+            try:
+                root = dpy.screen().root
+                active_atom = dpy.intern_atom("_NET_ACTIVE_WINDOW")
+                active = root.get_full_property(active_atom, X.AnyPropertyType)
+                active_id = int(active.value[0]) if active is not None and len(active.value) else None
+                if active_id != int(hwnd):
+                    return False
+
+                children = list(root.query_tree().children)
+                game_index = next(
+                    (index for index, child in enumerate(children) if int(child.id) == int(hwnd)),
+                    None,
+                )
+                if game_index is None:
+                    return False
+
+                # X11 QueryTree lists root children from bottom to top. A
+                # later mapped sibling covering the client center occludes it.
+                for sibling in children[game_index + 1:]:
+                    if sibling.get_attributes().map_state != X.IsViewable:
+                        continue
+                    geometry = sibling.get_geometry()
+                    coords = root.translate_coords(sibling, 0, 0)
+                    left, top = int(coords.x), int(coords.y)
+                    if (
+                        left <= center[0] < left + int(geometry.width)
+                        and top <= center[1] < top + int(geometry.height)
+                    ):
+                        return False
+                return True
+            finally:
+                dpy.close()
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not verify foreground game-window visibility (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
+            return False
+
+    def _is_game_window_visible_at_client_point(self, client_x: int, client_y: int) -> bool:
+        """On Windows, verify the sampled OCR point belongs to the game window."""
+        if os.name != "nt":
+            return True
+        try:
+            hwnd = self._get_game_hwnd()
+            _, screen_left, screen_top, _, _ = self._client_geometry()
+            top_window = win32gui.WindowFromPoint(
+                (screen_left + int(client_x), screen_top + int(client_y))
+            )
+            return win32gui.GetAncestor(top_window, win32con.GA_ROOT) == hwnd
+        except Exception as exc:
+            logging.getLogger(__name__).debug(
+                "Could not verify OCR sample visibility (%s): %s",
+                type(exc).__name__, exc, exc_info=True,
+            )
+            return False
+
     def _client_geometry(self):
         hwnd = self._get_game_hwnd()
         now = self._clock()
@@ -1195,6 +1268,10 @@ class AutomationEngine:
         client_image, hwnd, client_w, client_h = captured
         self._require_supported_client_geometry(client_w, client_h)
         x, y, width, height = region
+        sample_x = round((x + width / 2) * client_w / REFERENCE_WIDTH)
+        sample_y = round((y + height / 2) * client_h / REFERENCE_HEIGHT)
+        if not self._is_game_window_visible_at_client_point(sample_x, sample_y):
+            return None, None, "область счётчика перекрыта или окно игры не видно в центре OCR"
         sx, sy = client_w / REFERENCE_WIDTH, client_h / REFERENCE_HEIGHT
         left = max(0, round(x * sx))
         top = max(0, round(y * sy))
@@ -1546,6 +1623,7 @@ class AutomationEngine:
         reason: str = "проверка состояния",
         attempts: int = 3,
         allow_when_stopped: bool = False,
+        preserve_focus: bool = False,
     ) -> dict | None:
         """Serialize scans so manual and worker OCR cannot overlap."""
         with self._state_scan_lock:
@@ -1555,6 +1633,7 @@ class AutomationEngine:
                 reason=reason,
                 attempts=attempts,
                 allow_when_stopped=allow_when_stopped,
+                preserve_focus=preserve_focus,
             )
 
     def _scan_game_state_unlocked(
@@ -1565,6 +1644,7 @@ class AutomationEngine:
         reason: str = "проверка состояния",
         attempts: int = 3,
         allow_when_stopped: bool = False,
+        preserve_focus: bool = False,
     ) -> dict | None:
         """Confirm each counter independently and keep already-validated reads.
 
@@ -1585,7 +1665,19 @@ class AutomationEngine:
             self.last_scan_error = "не выбран счётчик для сканирования"
             return None
         scan_started = self._perf_counter()
-        self._bring_game_to_front()
+        if preserve_focus:
+            if not self._is_game_foreground_and_visible():
+                self.last_scan_error = (
+                    "игровое окно не находится на переднем плане или перекрыто; "
+                    "контрольный скан пропущен, фокус рабочего стола не изменён"
+                )
+                self.log(
+                    "Контрольный скан пропущен: игровое окно не на переднем плане "
+                    "или перекрыто. Фокус не меняю."
+                )
+                return None
+        else:
+            self._bring_game_to_front()
         self._sleep(0.12)
 
         confirmed_energy = None
