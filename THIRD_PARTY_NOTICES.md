@@ -14,9 +14,9 @@ This file records third-party packages and assets used by Hethereau Hobbies Tool
 | Pillow | 12.3.0 | MIT-CMU | [PyPI](https://pypi.org/project/Pillow/12.3.0/) |
 | psutil | 7.2.2 | BSD-3-Clause | [PyPI](https://pypi.org/project/psutil/7.2.2/) |
 | pywin32 | 312 | PSF license metadata; see upstream files for component-specific terms | [PyPI](https://pypi.org/project/pywin32/312/) |
-| pywin32-ctypes | 0.2.3 | MIT | [PyPI](https://pypi.org/project/pywin32-ctypes/0.2.3/) |
+| pywin32-ctypes | 0.2.3 | BSD-3-Clause | [PyPI](https://pypi.org/project/pywin32-ctypes/0.2.3/) |
 | python-xlib | 0.33 | LGPL-2.1-or-later | [PyPI](https://pypi.org/project/python-xlib/0.33/) |
-| evdev | 2.0.0 | BSD-3-Clause | [PyPI](https://pypi.org/project/evdev/2.0.0/) |
+| evdev | 1.9.3 (Python 3.10); 2.0.0 (Python 3.11+) | BSD-3-Clause | [PyPI](https://pypi.org/project/evdev/) |
 | PyGetWindow | 0.0.9 | BSD | [PyPI](https://pypi.org/project/PyGetWindow/0.0.9/) |
 | PyScreeze | 1.0.1 | MIT | [PyPI](https://pypi.org/project/PyScreeze/1.0.1/) |
 | PyMsgBox | 2.0.1 | GPL-3.0-or-later | [PyPI](https://pypi.org/project/PyMsgBox/2.0.1/) |
@@ -37,8 +37,15 @@ PyGetWindow, PyScreeze, PyMsgBox, PyTweening, MouseInfo, PyRect and pyperclip ar
 
 ## Android
 
-- **Tesseract4Android OpenMP 4.9.0** — Apache-2.0.
-  - [Upstream project](https://github.com/adaptech-cz/Tesseract4Android)
+- **Tesseract4Android OpenMP 4.9.0** — Apache-2.0 (Java/JNI wrapper).
+  - [Upstream project and 4.9.0 release](https://github.com/adaptech-cz/Tesseract4Android/releases/tag/4.9.0)
+- The 4.9.0 upstream project identifies these bundled native dependencies; their upstream licenses must also be retained with any redistribution of the resulting native library:
+  - **Tesseract OCR 5.5.1** — Apache-2.0: [source and license](https://github.com/tesseract-ocr/tesseract)
+  - **Leptonica 1.85.0** — BSD-2-Clause: [upstream source](https://github.com/DanBloomberg/leptonica)
+  - **libjpeg v9f (Independent JPEG Group)** — IJG license terms: [upstream legal notice](https://github.com/libjpeg-turbo/ijg/blob/main/README)
+  - **libpng 1.6.48** — zlib/libpng License: [upstream license](https://opensource.org/license/zlib)
+- **JUnit 4.13.2** — Eclipse Public License 1.0; test-only dependency (`testImplementation`), not included in the runtime APK: [Maven Central metadata](https://central.sonatype.com/artifact/junit/junit/4.13.2)
+- **tessdata_fast English model** — Apache-2.0; pinned Android asset described above.
 
 Android framework and SDK components are supplied by the Android SDK/platform and are not vendored as source in this repository.
 
