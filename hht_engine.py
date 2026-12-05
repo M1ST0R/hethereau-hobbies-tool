@@ -108,6 +108,7 @@ SHOP_SETTLE_SECONDS = 1.25
 ENERGY_RETRY_INTERVAL = 1.5
 HOTKEY_DEFAULTS_VERSION = 1
 GEOMETRY_CACHE_SECONDS = 0.20
+OCR_DEBUG_IMAGE_INTERVAL_SECONDS = 10.0
 
 EN_TRANSLATIONS = {
     APP_TITLE: APP_TITLE,
@@ -390,6 +391,8 @@ class AutomationEngine:
         self._state_scan_lock = threading.RLock()
         self._geometry_cache_lock = threading.Lock()
         self._geometry_cache = None
+        self._debug_image_lock = threading.Lock()
+        self._last_debug_image_save = 0.0
         self._known_energy_max = None
         self.worker_thread = None
         self.active_income_ocr_thread = None
@@ -1249,6 +1252,47 @@ class AutomationEngine:
 
     # -------------------------------- OCR -----------------------------------
 
+    def _save_ocr_debug_images(
+        self,
+        debug_name: str,
+        images: dict[str, Image.Image | None],
+        *,
+        failed: bool,
+    ) -> list[str]:
+        """Save OCR diagnostics on failure, throttled, or when explicitly enabled."""
+        force = os.environ.get("HHT_DEBUG_IMAGES", "").strip() == "1"
+        if not failed and not force:
+            return []
+        now = self._clock()
+        with self._debug_image_lock:
+            if not force and now - self._last_debug_image_save < OCR_DEBUG_IMAGE_INTERVAL_SECONDS:
+                return []
+            try:
+                debug_dir = os.path.dirname(self._config_path())
+                os.makedirs(debug_dir, exist_ok=True)
+                saved_paths = []
+                for suffix, image in images.items():
+                    if image is None or image.width <= 0 or image.height <= 0:
+                        continue
+                    path = os.path.join(debug_dir, f"debug_{debug_name}_{suffix}.png")
+                    image.save(path)
+                    saved_paths.append(path)
+                if saved_paths:
+                    self._last_debug_image_save = now
+                    self.last_ocr_debug_path = saved_paths[0]
+                    self.last_ocr_debug_paths[debug_name] = saved_paths[0]
+                    if images.get("context") is not None:
+                        self.last_ocr_debug_paths["income_context"] = os.path.join(
+                            debug_dir, f"debug_{debug_name}_context.png"
+                        )
+                    return saved_paths
+            except Exception as exc:
+                logging.getLogger(__name__).debug(
+                    "Could not save OCR debug images (%s): %s",
+                    type(exc).__name__, exc, exc_info=True,
+                )
+        return []
+
     def _read_ratio(
         self,
         region,
@@ -1286,58 +1330,25 @@ class AutomationEngine:
         if crop.width == 0 or crop.height == 0:
             return None, None, "пустая область захвата"
 
-        try:
-            debug_dir = os.path.dirname(self._config_path())
-            os.makedirs(debug_dir, exist_ok=True)
-            debug_path = os.path.join(debug_dir, f"debug_{debug_name}_capture.png")
-            crop.save(debug_path)
-            self.last_ocr_debug_path = debug_path
-            self.last_ocr_debug_paths[debug_name] = debug_path
-        except Exception as exc:
-            logging.getLogger(__name__).debug(
-                "Could not save OCR debug crop (%s): %s",
-                type(exc).__name__, exc, exc_info=True,
-            )
-            debug_dir = ""
-            self.last_ocr_debug_path = ""
-
-        if debug_name == "income" and debug_dir:
-            # Save a wider client-area context around the currently configured
-            # crop. This lets us locate the real counter instead of guessing
-            # coordinates from an empty 200x58 crop.
+        context_image = None
+        if debug_name == "income":
             context_bounds = (
                 max(0, left - 300),
                 max(0, top - 80),
                 min(client_w, right + 20),
                 min(client_h, bottom + 140),
             )
-            try:
-                context_path = os.path.join(debug_dir, "debug_income_context.png")
-                client_image.crop(context_bounds).save(context_path)
-                self.last_ocr_debug_paths["income_context"] = context_path
-            except Exception as exc:
-                logging.getLogger(__name__).debug(
-                    "Could not save income context image (%s): %s",
-                    type(exc).__name__, exc, exc_info=True,
-                )
-                self.last_ocr_debug_paths.pop("income_context", None)
+            context_image = client_image.crop(context_bounds)
 
         if debug_name == "income":
-            return self._read_income_parts(crop, min_max=min_max, expected_max=expected_max)
+            return self._read_income_parts(
+                crop, min_max=min_max, expected_max=expected_max,
+                debug_context=context_image,
+            )
 
         gray = ImageOps.autocontrast(crop.convert("L"))
         threshold = gray.point(lambda value: 255 if value >= 135 else 0)
         inverted = ImageOps.invert(threshold)
-
-        try:
-            if debug_dir:
-                gray.save(os.path.join(debug_dir, f"debug_{debug_name}_gray.png"))
-                threshold.save(os.path.join(debug_dir, f"debug_{debug_name}_threshold.png"))
-        except Exception as exc:
-            logging.getLogger(__name__).debug(
-                "Could not save OCR preprocessing diagnostics (%s): %s",
-                type(exc).__name__, exc, exc_info=True,
-            )
 
         # PSM 6/7/8/11 cover a compact ratio, a single line and sparse text.
         # A reversed binary pass also helps when the game uses dark digits on
@@ -1381,16 +1392,28 @@ class AutomationEngine:
                 break
 
         if not parsed:
-            return (
-                None,
-                None,
-                "отношение не распознано; " + "; ".join(diagnostics),
+            self._save_ocr_debug_images(
+                debug_name, {"capture": crop, "gray": gray, "threshold": threshold, "context": context_image},
+                failed=True,
             )
+            return None, None, "отношение не распознано; " + "; ".join(diagnostics)
 
-        return select_ratio_candidate(parsed)
+        result = select_ratio_candidate(parsed)
+        if result[0] is None or result[1] is None:
+            self._save_ocr_debug_images(
+                debug_name, {"capture": crop, "gray": gray, "threshold": threshold, "context": context_image},
+                failed=True,
+            )
+        elif os.environ.get("HHT_DEBUG_IMAGES", "").strip() == "1":
+            self._save_ocr_debug_images(
+                debug_name, {"capture": crop, "gray": gray, "threshold": threshold, "context": context_image},
+                failed=False,
+            )
+        return result
 
     def _read_income_parts(
-        self, crop: Image.Image, min_max: int = 100, expected_max: int | None = None
+        self, crop: Image.Image, min_max: int = 100, expected_max: int | None = None,
+        debug_context: Image.Image | None = None,
     ) -> tuple[int | None, int | None, str]:
         """Read yellow current income and the white level target separately.
 
@@ -1401,7 +1424,6 @@ class AutomationEngine:
         """
         rgb = crop.convert("RGB")
         width, height = rgb.size
-        debug_dir = os.path.dirname(self._config_path())
 
         yellow_mask = Image.new("L", (width, height), 0)
         relaxed_mask = Image.new("L", (width, height), 0)
@@ -1488,15 +1510,6 @@ class AutomationEngine:
         diagnostics: list[str] = []
         yellow_pixel_count = sum(yellow_mask.getdata()) // 255
         relaxed_pixel_count = sum(relaxed_mask.getdata()) // 255
-        try:
-            yellow_mask.save(os.path.join(debug_dir, "debug_income_current_mask.png"))
-            relaxed_mask.save(os.path.join(debug_dir, "debug_income_current_relaxed.png"))
-        except Exception as exc:
-            logging.getLogger(__name__).debug(
-                "Could not save income masks (%s): %s",
-                type(exc).__name__, exc, exc_info=True,
-            )
-
         # The target is static during the challenge; confirm it from the right
         # side of the counter once, then reuse it for the paired screenshot.
         if expected_max is None:
@@ -1512,6 +1525,10 @@ class AutomationEngine:
                 target_votes[target_value] = target_votes.get(target_value, 0) + 1
 
             if not target_votes:
+                self._save_ocr_debug_images(
+                    "income", {"capture": crop, "context": debug_context, "current_mask": yellow_mask, "current_relaxed": relaxed_mask},
+                    failed=True,
+                )
                 return (
                     None,
                     None,
@@ -1520,6 +1537,10 @@ class AutomationEngine:
 
             target, votes = max(target_votes.items(), key=lambda item: item[1])
             if votes < 2:
+                self._save_ocr_debug_images(
+                    "income", {"capture": crop, "context": debug_context, "current_mask": yellow_mask, "current_relaxed": relaxed_mask},
+                    failed=True,
+                )
                 return (
                     None,
                     None,
@@ -1551,22 +1572,6 @@ class AutomationEngine:
             numerator_binary = numerator_gray.point(
                 lambda value: 255 if value >= cutoff else 0
             )
-            try:
-                numerator_binary.save(
-                    os.path.join(debug_dir, "debug_income_current_fallback.png")
-                )
-                yellow_mask.save(
-                    os.path.join(debug_dir, "debug_income_current_mask.png")
-                )
-                relaxed_mask.save(
-                    os.path.join(debug_dir, "debug_income_current_relaxed.png")
-                )
-            except Exception as exc:
-                logging.getLogger(__name__).debug(
-                    "Could not save income fallback diagnostics (%s): %s",
-                    type(exc).__name__, exc, exc_info=True,
-                )
-
             current_candidates.extend(
                 read_digits(numerator_binary, "gray-fallback", scales=(4,), psms=(7, 8))
             )
@@ -1583,11 +1588,28 @@ class AutomationEngine:
             )
             if diagnostics:
                 details += "; " + "; ".join(diagnostics[-10:])
+            self._save_ocr_debug_images(
+                "income",
+                {
+                    "capture": crop, "context": debug_context, "current_mask": yellow_mask,
+                    "current_relaxed": relaxed_mask, "current_fallback": locals().get("numerator_binary"),
+                },
+                failed=True,
+            )
             return None, target, details
 
         # Prefer the largest plausible candidate to preserve leading digits
         # when a weaker pass sees only a suffix such as 270 instead of 1270.
         current, raw, method = max(valid_current, key=lambda item: item[0])
+        if os.environ.get("HHT_DEBUG_IMAGES", "").strip() == "1":
+            self._save_ocr_debug_images(
+                "income",
+                {
+                    "capture": crop, "context": debug_context, "current_mask": yellow_mask,
+                    "current_relaxed": relaxed_mask, "current_fallback": locals().get("numerator_binary"),
+                },
+                failed=False,
+            )
         return (
             current,
             target,

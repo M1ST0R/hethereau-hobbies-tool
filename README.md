@@ -170,7 +170,7 @@ Energy OCR is restricted to the event start menu (the screen with the **Start** 
 
 ## Diagnostics
 
-Use **Scan visible counter** in **Settings → Game window and diagnostics**. HHT scans the counter appropriate to the current screen: energy in the event start menu and income during the challenge. The selected counter is captured twice and only stable readings are accepted. Automation performs screen-specific checks when starting a cycle, after opening the event shop, and after resuming from pause. If the required counter cannot be confirmed, HHT does not continue clicking. Captured counter regions are saved in the HHT user configuration folder:
+OCR diagnostic images are saved only after failed or ambiguous reads, throttled to one set every 10 seconds. Set `HHT_DEBUG_IMAGES=1` to save a diagnostic set on every OCR read. Use **Scan visible counter** in **Settings → Game window and diagnostics**. HHT scans the counter appropriate to the current screen: energy in the event start menu and income during the challenge. The selected counter is captured twice and only stable readings are accepted. Automation performs screen-specific checks when starting a cycle, after opening the event shop, and after resuming from pause. If the required counter cannot be confirmed, HHT does not continue clicking. Captured counter regions are saved in the HHT user configuration folder:
 
 - `debug_income_capture.png` — income counter;
 - `debug_energy_capture.png` — original energy area; `debug_energy_gray.png` and `debug_energy_threshold.png` — processed variants.
