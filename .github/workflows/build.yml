@@ -44,7 +44,7 @@ jobs:
             "actions/upload-artifact v4"
             "actions/setup-java v6"
             "android-actions/setup-android v4"
-            "gradle/actions/setup-gradle v5"
+            "gradle/actions v5"
             "actions/download-artifact v4"
             "softprops/action-gh-release v3"
           )
