@@ -245,6 +245,11 @@ HHT соберёт четыре пакета (Windows EXE, Debian/Ubuntu DEB, п
 
 **Файл иконки:** `assets/app_icon.png` (восстановленное прежнее изображение).
 
+## Разработка и безопасность
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — настройка разработки, тесты, формат коммитов и безопасная проверка автоматизации.
+- [SECURITY.md](SECURITY.md) — порядок приватного сообщения об уязвимостях.
+
 ## Благодарности
 
 - Иконки интерфейса: [Google Material Symbols Outlined](https://github.com/google/material-design-icons), лицензия Apache 2.0. См. [LICENSE-MATERIAL-SYMBOLS.txt](LICENSE-MATERIAL-SYMBOLS.txt).

@@ -241,6 +241,11 @@ The original HHT launcher artwork is stored in `assets/app_icon.png`. Windows pa
 
 **Icon artwork location:** `assets/app_icon.png` (restored original artwork).
 
+## Contributing and security
+
+- [Contributing guide](CONTRIBUTING.md) — development setup, tests, commit conventions and safe automation testing.
+- [Security policy](SECURITY.md) — private vulnerability reporting.
+
 ## Credits
 
 - UI glyphs: [Google Material Symbols Outlined](https://github.com/google/material-design-icons), licensed under Apache License 2.0. See [LICENSE-MATERIAL-SYMBOLS.txt](LICENSE-MATERIAL-SYMBOLS.txt).
