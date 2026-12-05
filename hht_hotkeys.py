@@ -52,6 +52,7 @@ def normalize_base_key(value: str | None) -> str | None:
     if len(value) == 1 and value.isprintable():
         return CHAR_ALIASES.get(value, value.upper())
     normalized = value.upper().replace("-", "_").replace(" ", "_")
+    normalized = {"INS": "INSERT", "DEL": "DELETE"}.get(normalized, normalized)
     if normalized in SPECIAL_KEYS:
         return normalized
     if normalized.startswith("F") and normalized[1:].isdigit():

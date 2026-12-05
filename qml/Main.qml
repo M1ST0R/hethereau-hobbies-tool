@@ -1381,7 +1381,7 @@ ApplicationWindow {
                                         Button {
                                             id: resetHotkeysButton
                                             text: root.tr("По умолчанию", "Restore defaults")
-                                            onClicked: backend.setHotkeys("INS", "DEL")
+                                            onClicked: backend.setHotkeys("INSERT", "DELETE")
                                             background: Rectangle {
                                                 radius: 9
                                                 color: resetHotkeysButton.hovered ? panelAlt : "transparent"

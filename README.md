@@ -54,7 +54,7 @@
 | **Interface** | English · Русский |
 | **Themes** | Light · Dark |
 | **Automation** | OCR + global PyAutoGUI mouse / keyboard input |
-| **Hotkeys** | Capture any key or modifier combination (defaults: INS / DEL) |
+| **Hotkeys** | Capture any key or modifier combination (defaults: Insert / Delete) |
 
 ## Interface technology
 
@@ -81,7 +81,7 @@ The desktop interface uses **PySide6 + Qt Quick (QML)**. The automation and OCR 
 
 - The desktop game client must use **16:9** geometry (±2% tolerance). Other client aspect ratios block automation.
 - Input is global, not window-bound. While automation runs, the real mouse cursor and desktop focus are used by HHT; avoid using the mouse or keyboard in other applications.
-- Start / pause and stop shortcuts are global. The defaults are **INS / DEL** and can be changed in **Settings** to avoid conflicts with other applications.
+- Start / pause and stop shortcuts are global. The defaults are **Insert / Delete** and can be changed in **Settings** to avoid conflicts with other applications.
 - Automated gameplay may be subject to NTE's rules. Check the current game rules and use automation at your own risk; this project makes no claim that automated play is permitted.
 
 ## Downloads

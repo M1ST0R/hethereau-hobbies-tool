@@ -1,6 +1,22 @@
 """Tests for arbitrary single-key and modifier-combination shortcuts."""
 
 import unittest
+from types import SimpleNamespace
+
+try:
+    from pynput.keyboard import Key
+except Exception:
+    # Headless Linux test runners may not expose an X11 DISPLAY.
+    class _FallbackPynputKey:
+        def __init__(self, name):
+            self.name = name
+            self.char = None
+            self.vk = None
+
+    Key = SimpleNamespace(
+        insert=_FallbackPynputKey("insert"),
+        delete=_FallbackPynputKey("delete"),
+    )
 
 from hht_hotkeys import (
     base_from_pynput_key, build_hotkey, display_hotkey, hotkey_from_qt,
@@ -57,6 +73,18 @@ class HotkeyTests(unittest.TestCase):
     def test_pynput_special_key_matches_qt_token(self):
         self.assertEqual(base_from_pynput_key(FakeKey(name="page_up")), "PAGE_UP")
         self.assertEqual(modifier_from_pynput_key(FakeKey(name="ctrl_l")), "CTRL")
+
+    def test_default_insert_and_delete_match_pynput_keys(self):
+        self.assertTrue(is_valid_hotkey("INSERT"))
+        self.assertTrue(is_valid_hotkey("DELETE"))
+        self.assertEqual(base_from_pynput_key(Key.insert), parse_hotkey("INSERT")[1])
+        self.assertEqual(base_from_pynput_key(Key.delete), parse_hotkey("DELETE")[1])
+
+    def test_legacy_insert_delete_aliases_are_canonicalized(self):
+        self.assertEqual(build_hotkey("INS"), "INSERT")
+        self.assertEqual(build_hotkey("DEL"), "DELETE")
+        self.assertTrue(is_valid_hotkey("INS"))
+        self.assertTrue(is_valid_hotkey("DEL"))
 
     def test_display_hotkey_is_readable(self):
         self.assertEqual(display_hotkey("CTRL+SHIFT+PAGE_UP"), "Ctrl + Shift + Page Up")

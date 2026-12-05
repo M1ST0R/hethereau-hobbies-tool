@@ -334,16 +334,16 @@ class AutomationEngine:
         self.language = self._load_language()
         self.theme_mode = self._load_theme()
         preferences = self._read_preferences()
-        self.toggle_hotkey = str(preferences.get("toggle_hotkey", "INS")).upper()
-        self.stop_hotkey = str(preferences.get("stop_hotkey", "DEL")).upper()
+        self.toggle_hotkey = str(preferences.get("toggle_hotkey", "INSERT")).upper()
+        self.stop_hotkey = str(preferences.get("stop_hotkey", "DELETE")).upper()
         migrate_defaults = self.toggle_hotkey == "F6" and self.stop_hotkey == "F7"
         if migrate_defaults:
-            self.toggle_hotkey, self.stop_hotkey = "INS", "DEL"
+            self.toggle_hotkey, self.stop_hotkey = "INSERT", "DELETE"
         if not is_valid_hotkey(self.toggle_hotkey):
-            self.toggle_hotkey = "INS"
+            self.toggle_hotkey = "INSERT"
             migrate_defaults = True
         if not is_valid_hotkey(self.stop_hotkey) or self.stop_hotkey == self.toggle_hotkey:
-            self.stop_hotkey = "DEL" if self.toggle_hotkey != "DEL" else "INS"
+            self.stop_hotkey = "DELETE" if self.toggle_hotkey != "DELETE" else "INSERT"
             migrate_defaults = True
         if migrate_defaults:
             self._save_preferences()

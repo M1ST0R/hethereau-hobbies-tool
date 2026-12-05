@@ -314,13 +314,13 @@ class AutomationEngineWorkerTests(unittest.TestCase):
 
         self.assertEqual(engine.language, "ru")
         self.assertEqual(engine.theme_mode, "light")
-        self.assertEqual(engine.toggle_hotkey, "INS")
-        self.assertEqual(engine.stop_hotkey, "DEL")
+        self.assertEqual(engine.toggle_hotkey, "INSERT")
+        self.assertEqual(engine.stop_hotkey, "DELETE")
         stored = json.loads(Path(self.config_path).read_text(encoding="utf-8"))
         self.assertEqual(stored["language"], "ru")
         self.assertEqual(stored["theme"], "light")
-        self.assertEqual(stored["toggle_hotkey"], "INS")
-        self.assertEqual(stored["stop_hotkey"], "DEL")
+        self.assertEqual(stored["toggle_hotkey"], "INSERT")
+        self.assertEqual(stored["stop_hotkey"], "DELETE")
         self.assertEqual(stored["custom_preference"], "keep-me")
 
     def test_engine_source_has_no_gui_toolkit_imports(self):
