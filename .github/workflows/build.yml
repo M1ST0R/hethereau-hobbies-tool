@@ -220,8 +220,7 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed --uac-admin --name "HHT" --collect-all pyautogui --collect-all pytesseract --collect-all pynput --collect-all PIL --collect-all PySide6 --collect-all shiboken6 --hidden-import PySide6.QtQml --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import win32timezone --hidden-import win32gui --hidden-import win32process --hidden-import win32con --add-data "assets;assets" --add-data "qml;qml" --add-data "THIRD_PARTY_NOTICES.md;licenses" --add-data "$tesseractDir;tesseract" @iconArgs hht_qt_main.py
           New-Item -ItemType Directory -Force release | Out-Null
           $version = "${{ steps.version.outputs.version }}"
-          Copy-Item "dist\HHT.exe" "release\Hethereau-HHT-Windows-x64-$version.exe"
-          Copy-Item "THIRD_PARTY_NOTICES.md" "release\THIRD_PARTY_NOTICES-Windows.md"
+          Copy-Item "dist\HHT.exe" "release\hethereau-hobbies-tool-$version-Windows-x64.exe"
 
       - name: Build Linux executable and packages
         if: runner.os == 'Linux'
@@ -280,7 +279,7 @@ jobs:
             " Desktop automation toolkit for hobbies in Neverness to Everness." \
             > "$PACKAGE_ROOT/DEBIAN/control"
 
-          DEB_PACKAGE="release/hethereau-hobbies-tool_${DEB_VERSION}_amd64.deb"
+          DEB_PACKAGE="release/hethereau-hobbies-tool-${VERSION}-Linux-x86_64.deb"
           dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$DEB_PACKAGE"
           dpkg-deb --contents "$DEB_PACKAGE" > "$RUNNER_TEMP/hht-deb-contents.txt"
           if ! awk '
@@ -307,7 +306,7 @@ jobs:
           chmod +x portable/run.sh
           cp README.md README.ru.md portable/
           cp THIRD_PARTY_NOTICES.md portable/
-          tar -czf "release/Hethereau-HHT-Linux-x86_64-$VERSION.tar.gz" -C portable .
+          tar -czf "release/hethereau-hobbies-tool-$VERSION-Linux-x86_64.tar.gz" -C portable .
 
       - name: Upload build artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -483,7 +482,7 @@ jobs:
           fi
           echo "Verified stable Android APK certificate: $ACTUAL"
           mkdir -p release
-          cp "$APK" "release/Hethereau-HHT-Android-${{ steps.android_version.outputs.version }}.apk"
+          cp "$APK" "release/hethereau-hobbies-tool-${{ steps.android_version.outputs.version }}-Android.apk"
 
       - name: Upload Android development APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -498,7 +497,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: HHT-release-android-${{ steps.android_version.outputs.version }}
-          path: android/release/Hethereau-HHT-Android-*.apk
+          path: android/release/hethereau-hobbies-tool-*-Android.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -530,7 +529,8 @@ jobs:
           python scripts/prepare_release.py --version "$VERSION" --assets-dir release-assets
           echo "Release package set:"
           find release-assets -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort
-          echo "Release notes prepared from docs/releases/v${VERSION}.md or the shared template."
+          test -s "docs/releases/v${VERSION}.md"
+          echo "Release notes source: docs/releases/v${VERSION}.md"
 
       - name: Publish versioned release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
@@ -539,7 +539,7 @@ jobs:
           name: HHT ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.release_version) || github.ref_name }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ contains(github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name, '-') }}
-          generate_release_notes: true
+          generate_release_notes: false
           body_path: release-notes.md
           fail_on_unmatched_files: true
           files: release-assets/*
