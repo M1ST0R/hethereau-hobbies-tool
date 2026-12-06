@@ -9,7 +9,16 @@ from pathlib import Path
 
 
 
-VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
+VERSION_PATTERN = re.compile(r"^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")
+
+
+def expected_assets(version: str) -> tuple[str, str, str, str]:
+    return (
+        f"hethereau-hobbies-tool-{version}-Windows-x64.exe",
+        f"hethereau-hobbies-tool-{version}-Linux-x86_64.deb",
+        f"hethereau-hobbies-tool-{version}-Linux-x86_64.tar.gz",
+        f"hethereau-hobbies-tool-{version}-Android.apk",
+    )
 
 
 def create_release_notes(
