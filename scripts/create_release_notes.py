@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 
-VERSION_PATTERN = re.compile(r"^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")
+VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 DRAFT_VERSION = "NEXT"
 DRAFT_NOTICE = (
     "> 📝 **Release draft:** this file is refreshed automatically by regular builds. "
@@ -34,7 +34,7 @@ def create_release_notes(
 ) -> Path:
     if version != DRAFT_VERSION and not VERSION_PATTERN.fullmatch(version):
         raise ValueError(f"Invalid release version: {version}")
-    if not re.fullmatch(r"v\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?", previous_tag):
+    if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", previous_tag):
         raise ValueError("Previous tag must be a version tag such as 'v1.0.1'.")
     if not changelog.strip():
         raise ValueError("GitHub generated changelog is empty.")
@@ -58,13 +58,13 @@ def create_release_notes(
             "## 🚀 Hethereau Hobbies Tool vNEXT",
             "## 🚀 Hethereau Hobbies Tool — Release draft",
         )
-        notes = DRAFT_NOTICE + "\\n" + notes
+        notes = DRAFT_NOTICE + "\n" + notes
 
     if "{{" in notes or "}}" in notes:
         raise ValueError("Release-note template contains unresolved placeholders.")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(notes.rstrip() + "\\n", encoding="utf-8")
+    output_path.write_text(notes.rstrip() + "\n", encoding="utf-8")
     return output_path
 
 
