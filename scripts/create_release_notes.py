@@ -8,8 +8,7 @@ import re
 from pathlib import Path
 
 
-
-VERSION_PATTERN = re.compile(r"^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")
+VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 
 
 def expected_assets(version: str) -> tuple[str, str, str, str]:
