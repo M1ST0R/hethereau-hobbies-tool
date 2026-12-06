@@ -20,11 +20,6 @@ CHECKSUM_NOTE = (
 )
 
 
-def deb_version(version: str) -> str:
-    """Debian uses '~' for prerelease ordering inside package metadata."""
-    return version.replace("-", "~", 1)
-
-
 def expected_assets(version: str) -> tuple[str, str, str, str]:
     return (
         f"hethereau-hobbies-tool-{version}-Windows-x64.exe",
@@ -46,7 +41,6 @@ def prepare_release(
     version: str,
     assets_dir: Path,
     notes_dir: Path,
-    template_path: Path,
     notes_output: Path,
 ) -> list[Path]:
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -108,7 +102,6 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="SemVer release version without leading v")
     parser.add_argument("--assets-dir", type=Path, default=ROOT / "release-assets")
     parser.add_argument("--notes-dir", type=Path, default=ROOT / "docs" / "releases")
-    parser.add_argument("--template", type=Path, default=ROOT / "docs" / "releases" / "TEMPLATE.md")
     parser.add_argument("--notes-output", type=Path, default=ROOT / "release-notes.md")
     args = parser.parse_args()
 
@@ -116,7 +109,6 @@ def main() -> int:
         version=args.version,
         assets_dir=args.assets_dir,
         notes_dir=args.notes_dir,
-        template_path=args.template,
         notes_output=args.notes_output,
     )
     print("Validated release assets:")
