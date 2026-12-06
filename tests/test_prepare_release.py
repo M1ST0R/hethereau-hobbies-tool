@@ -22,7 +22,6 @@ class PrepareReleaseTests(unittest.TestCase):
             root = Path(temporary)
             assets = root / "assets"
             notes_dir = root / "notes"
-            template = root / "TEMPLATE.md"
             output = root / "release-notes.md"
             assets.mkdir()
             for name in expected_assets("1.2.3"):
@@ -38,7 +37,6 @@ class PrepareReleaseTests(unittest.TestCase):
                 version="1.2.3",
                 assets_dir=assets,
                 notes_dir=notes_dir,
-                template_path=template,
                 notes_output=output,
             )
 
@@ -61,13 +59,11 @@ class PrepareReleaseTests(unittest.TestCase):
             for name in expected_assets("1.2.3"):
                 (assets / name).write_bytes(b"test package")
             template = root / "TEMPLATE.md"
-            template.write_text("## HHT {{VERSION}}", encoding="utf-8")
             with self.assertRaisesRegex(FileNotFoundError, "Curated release notes are required"):
                 prepare_release(
                     version="1.2.3",
                     assets_dir=assets,
                     notes_dir=root / "notes",
-                    template_path=template,
                     notes_output=root / "release-notes.md",
                 )
 
@@ -87,7 +83,6 @@ class PrepareReleaseTests(unittest.TestCase):
                     version="1.2.3",
                     assets_dir=assets,
                     notes_dir=notes_dir,
-                    template_path=root / "TEMPLATE.md",
                     notes_output=root / "release-notes.md",
                 )
 
