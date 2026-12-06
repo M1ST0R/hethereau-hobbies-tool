@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a versioned release-note draft from the shared template and GitHub changelog."""
+"""Generate the shared release-notes draft from the GitHub-generated changelog."""
 
 from __future__ import annotations
 
@@ -8,7 +8,12 @@ import re
 from pathlib import Path
 
 
-VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
+VERSION_PATTERN = re.compile(r"^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$")
+DRAFT_VERSION = "NEXT"
+DRAFT_NOTICE = (
+    "> 📝 **Release draft:** this file is refreshed automatically by regular builds. "
+    "Review it before publishing.\n"
+)
 
 
 def expected_assets(version: str) -> tuple[str, str, str, str]:
@@ -27,10 +32,10 @@ def create_release_notes(
     template_path: Path,
     output_path: Path,
 ) -> Path:
-    if not VERSION_PATTERN.fullmatch(version):
+    if version != DRAFT_VERSION and not VERSION_PATTERN.fullmatch(version):
         raise ValueError(f"Invalid release version: {version}")
-    if not previous_tag.startswith("v") or not previous_tag[1:]:
-        raise ValueError("Previous tag must include the leading 'v'.")
+    if not re.fullmatch(r"v\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?", previous_tag):
+        raise ValueError("Previous tag must be a version tag such as 'v1.0.1'.")
     if not changelog.strip():
         raise ValueError("GitHub generated changelog is empty.")
 
@@ -48,17 +53,24 @@ def create_release_notes(
     for placeholder, value in substitutions.items():
         notes = notes.replace(placeholder, value)
 
+    if version == DRAFT_VERSION:
+        notes = notes.replace(
+            "## 🚀 Hethereau Hobbies Tool vNEXT",
+            "## 🚀 Hethereau Hobbies Tool — Release draft",
+        )
+        notes = DRAFT_NOTICE + "\\n" + notes
+
     if "{{" in notes or "}}" in notes:
         raise ValueError("Release-note template contains unresolved placeholders.")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(notes.rstrip() + "\n", encoding="utf-8")
+    output_path.write_text(notes.rstrip() + "\\n", encoding="utf-8")
     return output_path
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", required=True, help="Release version, or NEXT for DRAFT.md")
     parser.add_argument("--previous-tag", required=True)
     parser.add_argument("--changelog", type=Path, required=True)
     parser.add_argument("--template", type=Path, default=Path("docs/releases/TEMPLATE.md"))
@@ -72,7 +84,7 @@ def main() -> int:
         template_path=args.template,
         output_path=args.output,
     )
-    print(f"Created release-note draft: {args.output}")
+    print(f"Created release notes: {args.output}")
     return 0
 
 
