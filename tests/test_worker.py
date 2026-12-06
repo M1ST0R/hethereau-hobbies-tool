@@ -146,7 +146,7 @@ class AutomationEngineWorkerTests(unittest.TestCase):
             if include_energy and not include_income:
                 energy_reads += 1
                 return {
-                    "energy": 50 if energy_reads == 1 else 20,
+                    "energy": 50 if energy_reads == 1 else 0,
                     "energy_max": 700,
                     "income": None,
                     "income_max": None,
@@ -164,7 +164,7 @@ class AutomationEngineWorkerTests(unittest.TestCase):
             self.fail(f"Unexpected scan request: {reason}")
 
         engine._scan_game_state = scan_game_state
-        engine.read_income = lambda expected_max=None: (
+        engine.read_income = lambda expected_max=None, minimum_current=None: (
             2303, 1900, "synthetic OCR 2303/1900"
         )
 
