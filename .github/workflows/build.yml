@@ -541,7 +541,23 @@ jobs:
           prerelease: ${{ contains(github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name, '-') }}
           generate_release_notes: false
           body_path: release-notes.md
+          overwrite_files: true
           fail_on_unmatched_files: true
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Remove obsolete legacy release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.release_version) || github.ref_name }}
+        run: |
+          set -euo pipefail
+          RELEASE_ID="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq .id)"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+            --jq '.[] | select(.name | test("^(Hethereau-HHT-(Windows-x64|Linux-x86_64|Android)-|hethereau-hobbies-tool_[0-9].*_amd64\\.deb$|THIRD_PARTY_NOTICES-Windows\\.md$)")) | .id' \
+            | while read -r asset_id; do
+                [[ -z "$asset_id" ]] && continue
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+                echo "Removed obsolete release asset $asset_id"
+              done
