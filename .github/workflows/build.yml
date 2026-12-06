@@ -575,8 +575,8 @@ jobs:
                 echo "Versioned release notes are already archived on main."
                 exit 0
               fi
-              echo "$NOTES_PATH already exists on main with different content; refusing to overwrite it." >&2
-              exit 1
+              echo "$NOTES_PATH already exists on main with different content; preserving the existing archive."
+              exit 0
             fi
 
             mkdir -p "$(dirname "$NOTES_PATH")"
