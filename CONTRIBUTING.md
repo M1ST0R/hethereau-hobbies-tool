@@ -51,3 +51,20 @@ gradle --no-daemon :app:testDevDebugUnitTest :app:assembleDevDebug :app:assemble
 - Describe what changed, why it is safe, and the exact checks that were run. Separate checks that passed in CI from device/game checks that require manual verification.
 - Update the English and Russian READMEs when user-visible behavior or setup changes.
 - Add a deterministic regression test for bug fixes whenever practical.
+
+## Release process
+
+1. Open **Actions → Prepare release notes → Run workflow** on `main`.
+2. Enter the new version without `v` (for example `1.0.2`) and the previous release tag (for example `v1.0.1`).
+3. The workflow generates a changelog from GitHub and commits `docs/releases/vVERSION.md` to `main`.
+4. Review the generated file. Rewrite or expand the highlights so they describe user-visible changes, and verify requirements, limitations, and download descriptions.
+5. After the release notes and CI are ready, create and push the matching tag `vVERSION`. The build workflow validates the four platform packages, generates SHA-256 checksums, and publishes the curated versioned notes.
+6. Do not publish a release if its `docs/releases/vVERSION.md` file is missing or still contains unresolved placeholders.
+
+All release packages use the same filename structure:
+
+`hethereau-hobbies-tool-VERSION-PLATFORM.EXT`
+
+Examples: `hethereau-hobbies-tool-1.0.2-Windows-x64.exe`, `hethereau-hobbies-tool-1.0.2-Linux-x86_64.deb`, `hethereau-hobbies-tool-1.0.2-Linux-x86_64.tar.gz`, and `hethereau-hobbies-tool-1.0.2-Android.apk`.
+
+Third-party notices remain bundled with the desktop distributions. They are not published as a separate Windows download.
