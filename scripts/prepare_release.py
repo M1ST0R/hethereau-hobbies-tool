@@ -42,13 +42,12 @@ def sha256(path: Path) -> str:
 
 
 def _render_draft(notes: str, version: str, names: tuple[str, str, str, str]) -> str:
-    windows, deb, linux, android = names
     notes = notes.replace(DRAFT_NOTICE, "", 1)
     notes = notes.replace(
         "## 🚀 Hethereau Hobbies Tool — Release draft",
         f"## 🚀 Hethereau Hobbies Tool v{version}",
     )
-    notes = notes.replace("/download/vNEXT/", f"/download/v{version}/")
+    notes = notes.replace("vNEXT", f"v{version}")
     for old_name, new_name in zip(
         (
             "hethereau-hobbies-tool-NEXT-Windows-x64.exe",
