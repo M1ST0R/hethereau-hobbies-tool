@@ -7,7 +7,6 @@ import argparse
 import re
 from pathlib import Path
 
-from scripts.prepare_release import expected_assets
 
 
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
