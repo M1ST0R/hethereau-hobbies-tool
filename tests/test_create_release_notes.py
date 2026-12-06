@@ -12,14 +12,14 @@ class CreateReleaseNotesTests(unittest.TestCase):
             template = root / "TEMPLATE.md"
             output = root / "docs" / "v1.2.3.md"
             template.write_text(
-                "## HHT v{{VERSION}}\\nFrom {{PREVIOUS_TAG}}\\n{{CHANGELOG}}\\n"
-                "{{WINDOWS_ASSET}}\\n{{DEB_ASSET}}\\n{{LINUX_ASSET}}\\n{{ANDROID_ASSET}}",
+                "## HHT v{{VERSION}}\nFrom {{PREVIOUS_TAG}}\n{{CHANGELOG}}\n"
+                "{{WINDOWS_ASSET}}\n{{DEB_ASSET}}\n{{LINUX_ASSET}}\n{{ANDROID_ASSET}}",
                 encoding="utf-8",
             )
             result = create_release_notes(
                 version="1.2.3",
                 previous_tag="v1.2.2",
-                changelog="### What's Changed\\n- Added a feature",
+                changelog="### What's Changed\n- Added a feature",
                 template_path=template,
                 output_path=output,
             )
@@ -36,8 +36,8 @@ class CreateReleaseNotesTests(unittest.TestCase):
             template = root / "TEMPLATE.md"
             output = root / "DRAFT.md"
             template.write_text(
-                "## 🚀 Hethereau Hobbies Tool v{{VERSION}}\\n"
-                "From {{PREVIOUS_TAG}}\\n{{CHANGELOG}}\\n"
+                "## 🚀 Hethereau Hobbies Tool v{{VERSION}}\n"
+                "From {{PREVIOUS_TAG}}\n{{CHANGELOG}}\n"
                 "{{WINDOWS_ASSET}}",
                 encoding="utf-8",
             )
