@@ -90,7 +90,7 @@ def prepare_release(
     if checksum_path.exists():
         checksum_path.unlink()
     checksum_lines = [f"{sha256(path)}  {path.name}" for path in expected_paths]
-    checksum_path.write_text("\\n".join(checksum_lines) + "\\n", encoding="utf-8")
+    checksum_path.write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
 
     version_notes = notes_dir / f"v{version}.md"
     draft_notes = notes_dir / "DRAFT.md"
@@ -123,16 +123,16 @@ def prepare_release(
     if "{{" in notes or "}}" in notes:
         raise ValueError(f"Unresolved release-note placeholder in {version_notes}")
     if not all(name in notes for name in ("Mint", "Nanally", "Baicang")):
-        notes = notes.rstrip() + "\\n\\n" + CHARACTER_NOTE
+        notes = notes.rstrip() + "\n\n" + CHARACTER_NOTE
     if "SHA256SUMS.txt" not in notes:
-        notes = notes.rstrip() + "\\n\\n" + CHECKSUM_NOTE
+        notes = notes.rstrip() + "\n\n" + CHECKSUM_NOTE
 
     if generated_from_draft:
         version_notes.parent.mkdir(parents=True, exist_ok=True)
-        version_notes.write_text(notes.rstrip() + "\\n", encoding="utf-8")
+        version_notes.write_text(notes.rstrip() + "\n", encoding="utf-8")
 
     notes_output.parent.mkdir(parents=True, exist_ok=True)
-    notes_output.write_text(notes.rstrip() + "\\n", encoding="utf-8")
+    notes_output.write_text(notes.rstrip() + "\n", encoding="utf-8")
     return [*expected_paths, checksum_path]
 
 
