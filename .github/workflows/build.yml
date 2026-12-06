@@ -22,6 +22,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  prepare-release-notes:
+    name: Refresh release notes draft
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_version == ''))
+    uses: ./.github/workflows/release-notes.yml
+    permissions:
+      contents: write
+
   build:
     name: Build ${{ matrix.label }}
     strategy:
@@ -546,6 +553,45 @@ jobs:
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Archive the published release notes on main
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_VERSION#v}"
+          NOTES_PATH="docs/releases/v${VERSION}.md"
+          NOTES_SNAPSHOT="$RUNNER_TEMP/v${VERSION}.md"
+          cp "$NOTES_PATH" "$NOTES_SNAPSHOT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git switch --force-create archive-release-notes origin/main
+            if [[ -f "$NOTES_PATH" ]]; then
+              if cmp -s "$NOTES_PATH" "$NOTES_SNAPSHOT"; then
+                echo "Versioned release notes are already archived on main."
+                exit 0
+              fi
+              echo "$NOTES_PATH already exists on main with different content; refusing to overwrite it." >&2
+              exit 1
+            fi
+
+            mkdir -p "$(dirname "$NOTES_PATH")"
+            cp "$NOTES_SNAPSHOT" "$NOTES_PATH"
+            git add "$NOTES_PATH"
+            git commit -m "docs(release): archive v$VERSION release notes"
+            if git push origin HEAD:main; then
+              echo "Archived $NOTES_PATH on main."
+              exit 0
+            fi
+            echo "main moved during the archive push; retrying against its latest state."
+          done
+
+          echo "Could not archive release notes after three attempts." >&2
+          exit 1
 
       - name: Remove obsolete legacy release assets
         env:
