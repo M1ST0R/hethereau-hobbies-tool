@@ -56,6 +56,7 @@ def _render_draft(notes: str, version: str, names: tuple[str, str, str, str]) ->
             "hethereau-hobbies-tool-NEXT-Android.apk",
         ),
         names,
+        strict=True,
     ):
         notes = notes.replace(old_name, new_name)
     return notes
