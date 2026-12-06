@@ -1,0 +1,103 @@
+name: Prepare release notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New release version without the leading v (for example 1.0.2)"
+        required: true
+        type: string
+      previous_tag:
+        description: "Previous release tag used to build the changelog (for example v1.0.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare-release-notes-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Generate and commit release notes draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Validate release inputs
+        id: validate
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version: $VERSION" >&2
+            exit 1
+          fi
+          if [[ ! "$PREVIOUS_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Previous tag must be a version tag such as v1.0.1." >&2
+            exit 1
+          fi
+          git fetch --force --tags origin
+          git rev-parse --verify "refs/tags/$PREVIOUS_TAG" >/dev/null
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "Tag v$VERSION already exists. Choose a new version." >&2
+            exit 1
+          fi
+          NOTES="docs/releases/v$VERSION.md"
+          if [[ -e "$NOTES" ]]; then
+            echo "$NOTES already exists. Review it manually instead of overwriting it." >&2
+            exit 1
+          fi
+          echo "notes_path=$NOTES" >> "$GITHUB_OUTPUT"
+
+      - name: Generate GitHub changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f "tag_name=v$VERSION" \
+            -f "previous_tag_name=$PREVIOUS_TAG" \
+            --jq .body > "$RUNNER_TEMP/generated-changelog.md"
+          test -s "$RUNNER_TEMP/generated-changelog.md"
+
+      - name: Create formatted release notes draft
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          NOTES_PATH: ${{ steps.validate.outputs.notes_path }}
+        run: |
+          python scripts/create_release_notes.py \
+            --version "$VERSION" \
+            --previous-tag "$PREVIOUS_TAG" \
+            --changelog "$RUNNER_TEMP/generated-changelog.md" \
+            --output "$NOTES_PATH"
+
+      - name: Commit draft to main
+        env:
+          NOTES_PATH: ${{ steps.validate.outputs.notes_path }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$NOTES_PATH"
+          git commit -m "docs(release): prepare v$VERSION release notes"
+          git push origin HEAD:main
+          {
+            echo "## Release notes draft created"
+            echo
+            echo "- File: `$NOTES_PATH`"
+            echo "- Version: `$VERSION`"
+            echo "- Review and edit the generated highlights before creating the release tag."
+          } >> "$GITHUB_STEP_SUMMARY"
