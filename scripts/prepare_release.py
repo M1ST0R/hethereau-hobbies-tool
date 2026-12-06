@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate release packages, create checksums, and prepare curated release notes."""
+"""Validate release packages, create checksums, and render the reviewed release draft."""
 
 from __future__ import annotations
 
@@ -9,6 +9,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DRAFT_NOTICE = (
+    "> 📝 **Release draft:** this file is refreshed automatically by regular builds. "
+    "Review it before publishing.\n"
+)
 CHARACTER_NOTE = (
     "### 👥 Required characters\n\n"
     "For the Owner's Selection automation to work correctly, the team must include "
@@ -35,6 +39,27 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _render_draft(notes: str, version: str, names: tuple[str, str, str, str]) -> str:
+    windows, deb, linux, android = names
+    notes = notes.replace(DRAFT_NOTICE, "", 1)
+    notes = notes.replace(
+        "## 🚀 Hethereau Hobbies Tool — Release draft",
+        f"## 🚀 Hethereau Hobbies Tool v{version}",
+    )
+    notes = notes.replace("/download/vNEXT/", f"/download/v{version}/")
+    for old_name, new_name in zip(
+        (
+            "hethereau-hobbies-tool-NEXT-Windows-x64.exe",
+            "hethereau-hobbies-tool-NEXT-Linux-x86_64.deb",
+            "hethereau-hobbies-tool-NEXT-Linux-x86_64.tar.gz",
+            "hethereau-hobbies-tool-NEXT-Android.apk",
+        ),
+        names,
+    ):
+        notes = notes.replace(old_name, new_name)
+    return notes
 
 
 def prepare_release(
@@ -65,16 +90,26 @@ def prepare_release(
     if checksum_path.exists():
         checksum_path.unlink()
     checksum_lines = [f"{sha256(path)}  {path.name}" for path in expected_paths]
-    checksum_path.write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+    checksum_path.write_text("\\n".join(checksum_lines) + "\\n", encoding="utf-8")
 
     version_notes = notes_dir / f"v{version}.md"
-    if not version_notes.is_file():
+    draft_notes = notes_dir / "DRAFT.md"
+    generated_from_draft = False
+    if version_notes.is_file():
+        notes = version_notes.read_text(encoding="utf-8")
+    elif draft_notes.is_file():
+        notes = _render_draft(
+            draft_notes.read_text(encoding="utf-8"),
+            version=version,
+            names=names,
+        )
+        generated_from_draft = True
+    else:
         raise FileNotFoundError(
-            f"Curated release notes are required: {version_notes}. "
-            "Run the 'Prepare release notes' workflow and review the generated draft."
+            f"Curated release notes are required: {draft_notes}. "
+            "Run the Build workflow on main to generate DRAFT.md, then review it."
         )
 
-    notes = version_notes.read_text(encoding="utf-8")
     substitutions = {
         "{{VERSION}}": version,
         "{{WINDOWS_ASSET}}": names[0],
@@ -88,12 +123,16 @@ def prepare_release(
     if "{{" in notes or "}}" in notes:
         raise ValueError(f"Unresolved release-note placeholder in {version_notes}")
     if not all(name in notes for name in ("Mint", "Nanally", "Baicang")):
-        notes = notes.rstrip() + "\n\n" + CHARACTER_NOTE
+        notes = notes.rstrip() + "\\n\\n" + CHARACTER_NOTE
     if "SHA256SUMS.txt" not in notes:
-        notes = notes.rstrip() + "\n\n" + CHECKSUM_NOTE
+        notes = notes.rstrip() + "\\n\\n" + CHECKSUM_NOTE
+
+    if generated_from_draft:
+        version_notes.parent.mkdir(parents=True, exist_ok=True)
+        version_notes.write_text(notes.rstrip() + "\\n", encoding="utf-8")
 
     notes_output.parent.mkdir(parents=True, exist_ok=True)
-    notes_output.write_text(notes.rstrip() + "\n", encoding="utf-8")
+    notes_output.write_text(notes.rstrip() + "\\n", encoding="utf-8")
     return [*expected_paths, checksum_path]
 
 
