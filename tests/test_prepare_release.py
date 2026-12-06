@@ -31,8 +31,8 @@ class PrepareReleaseTests(unittest.TestCase):
             self._create_assets(assets)
             notes_dir.mkdir()
             (notes_dir / "v1.2.3.md").write_text(
-                "## HHT v{{VERSION}}\\n{{WINDOWS_ASSET}} {{DEB_ASSET}} "
-                "{{LINUX_ASSET}} {{ANDROID_ASSET}}\\nMint Nanally Baicang",
+                "## HHT v{{VERSION}}\n{{WINDOWS_ASSET}} {{DEB_ASSET}} "
+                "{{LINUX_ASSET}} {{ANDROID_ASSET}}\nMint Nanally Baicang",
                 encoding="utf-8",
             )
 
@@ -64,11 +64,11 @@ class PrepareReleaseTests(unittest.TestCase):
             notes_dir.mkdir()
             (notes_dir / "DRAFT.md").write_text(
                 "> 📝 **Release draft:** this file is refreshed automatically by regular builds. "
-                "Review it before publishing.\\n\\n"
-                "## 🚀 Hethereau Hobbies Tool — Release draft\\n"
+                "Review it before publishing.\n\n"
+                "## 🚀 Hethereau Hobbies Tool — Release draft\n"
                 "- [Windows](https://github.com/M1ST0R/hethereau-hobbies-tool/releases/download/"
-                "vNEXT/hethereau-hobbies-tool-NEXT-Windows-x64.exe)\\n"
-                "- Mint, Nanally, Baicang\\n",
+                "vNEXT/hethereau-hobbies-tool-NEXT-Windows-x64.exe)\n"
+                "- Mint, Nanally, Baicang\n",
                 encoding="utf-8",
             )
 
@@ -96,7 +96,7 @@ class PrepareReleaseTests(unittest.TestCase):
             notes_dir.mkdir()
             (notes_dir / "DRAFT.md").write_text("Draft content", encoding="utf-8")
             (notes_dir / "v1.2.3.md").write_text(
-                "## Existing release notes\\nMint Nanally Baicang",
+                "## Existing release notes\nMint Nanally Baicang",
                 encoding="utf-8",
             )
             prepare_release(
