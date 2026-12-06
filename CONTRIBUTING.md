@@ -54,12 +54,18 @@ gradle --no-daemon :app:testDevDebugUnitTest :app:assembleDevDebug :app:assemble
 
 ## Release process
 
-1. Open **Actions → Prepare release notes → Run workflow** on `main`.
-2. Enter the new version without `v` (for example `1.0.2`) and the previous release tag (for example `v1.0.1`).
-3. The workflow generates a changelog from GitHub and commits `docs/releases/vVERSION.md` to `main`.
-4. Review the generated file. Rewrite or expand the highlights so they describe user-visible changes, and verify requirements, limitations, and download descriptions.
-5. After the release notes and CI are ready, create and push the matching tag `vVERSION`. The build workflow validates the four platform packages, generates SHA-256 checksums, and publishes the curated versioned notes.
-6. Do not publish a release if its `docs/releases/vVERSION.md` file is missing or still contains unresolved placeholders.
+1. Push development changes to `main`. **Build HHT packages and publish releases** runs the normal checks and calls the reusable **Prepare release notes draft** workflow.
+2. The helper finds the latest stable GitHub Release, generates the changelog from that tag to the current `main`, and refreshes `docs/releases/DRAFT.md`. This is a shared draft for the next release; no version is reserved yet.
+3. Finish code changes and wait for the Build checks to pass. Then review and edit `docs/releases/DRAFT.md`: make the highlights user-facing and verify requirements, limitations, character requirements, and download descriptions. A push that changes `DRAFT.md` is detected, so the helper preserves those manual edits instead of regenerating the file.
+4. Avoid further code pushes or non-release manual Build runs after reviewing the draft: regular builds refresh it from the latest commits. Complete code changes first, then make the final draft edits.
+5. Publish when ready, using either:
+   - **Tag:** create and push `vVERSION` (for example `v1.0.2`); or
+   - **Manual release build:** open **Actions → Build HHT packages and publish releases → Run workflow** on `main` and set `release_version` to `VERSION` (without the leading `v`).
+6. The release job does not refresh the draft. It validates all four packages, rejects unexpected sidecar files, creates `SHA256SUMS.txt`, renders the reviewed draft with the final version and package links, then publishes the GitHub Release.
+7. After successful publication, the rendered notes are archived as `docs/releases/vVERSION.md` on `main`. Existing versioned notes are never overwritten.
+8. The draft can also be regenerated manually from **Actions → Prepare release notes draft → Run workflow** on `main`.
+
+The helper commits with the repository's `GITHUB_TOKEN`, so its own draft update does not start another push-triggered Build run. A push that includes an edit to `docs/releases/DRAFT.md` skips draft regeneration for that event, while the ordinary Build checks still run.
 
 All release packages use the same filename structure:
 
