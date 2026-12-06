@@ -58,7 +58,6 @@ class PrepareReleaseTests(unittest.TestCase):
             assets.mkdir()
             for name in expected_assets("1.2.3"):
                 (assets / name).write_bytes(b"test package")
-            template = root / "TEMPLATE.md"
             with self.assertRaisesRegex(FileNotFoundError, "Curated release notes are required"):
                 prepare_release(
                     version="1.2.3",
