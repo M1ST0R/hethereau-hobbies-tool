@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate all desktop and Android release packages and prepare release notes."""
+"""Validate release packages, create checksums, and prepare curated release notes."""
 
 from __future__ import annotations
 
@@ -10,27 +10,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHARACTER_NOTE = (
-    "### Required characters\n\n"
+    "### 👥 Required characters\n\n"
     "For the Owner's Selection automation to work correctly, the team must include "
     "**Mint, Nanally, and Baicang**.\n"
 )
 CHECKSUM_NOTE = (
-    "### Package integrity\n\n"
+    "### 🔐 Package integrity\n\n"
     "SHA-256 hashes for every published package are included in **SHA256SUMS.txt**.\n"
 )
 
 
 def deb_version(version: str) -> str:
-    """Debian uses '~' for prerelease ordering while the other names keep SemVer."""
+    """Debian uses '~' for prerelease ordering inside package metadata."""
     return version.replace("-", "~", 1)
 
 
 def expected_assets(version: str) -> tuple[str, str, str, str]:
     return (
-        f"Hethereau-HHT-Windows-x64-{version}.exe",
-        f"hethereau-hobbies-tool_{deb_version(version)}_amd64.deb",
-        f"Hethereau-HHT-Linux-x86_64-{version}.tar.gz",
-        f"Hethereau-HHT-Android-{version}.apk",
+        f"hethereau-hobbies-tool-{version}-Windows-x64.exe",
+        f"hethereau-hobbies-tool-{version}-Linux-x86_64.deb",
+        f"hethereau-hobbies-tool-{version}-Linux-x86_64.tar.gz",
+        f"hethereau-hobbies-tool-{version}-Android.apk",
     )
 
 
@@ -58,22 +58,29 @@ def prepare_release(
             "Release is missing one or more required packages: " + ", ".join(missing)
         )
 
+    unexpected = sorted(
+        path.name for path in assets_dir.iterdir()
+        if path.is_file() and path.name not in names and path.name != "SHA256SUMS.txt"
+    )
+    if unexpected:
+        raise ValueError(
+            "Unexpected files in release asset directory: " + ", ".join(unexpected)
+        )
+
     checksum_path = assets_dir / "SHA256SUMS.txt"
     if checksum_path.exists():
         checksum_path.unlink()
-    package_paths = sorted(
-        path for path in assets_dir.iterdir()
-        if path.is_file() and path.name != checksum_path.name
-    )
-    checksum_lines = [f"{sha256(path)}  {path.name}" for path in package_paths]
+    checksum_lines = [f"{sha256(path)}  {path.name}" for path in expected_paths]
     checksum_path.write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
 
     version_notes = notes_dir / f"v{version}.md"
-    source = version_notes if version_notes.is_file() else template_path
-    if not source.is_file():
-        raise FileNotFoundError(f"Release notes source was not found: {source}")
+    if not version_notes.is_file():
+        raise FileNotFoundError(
+            f"Curated release notes are required: {version_notes}. "
+            "Run the 'Prepare release notes' workflow and review the generated draft."
+        )
 
-    notes = source.read_text(encoding="utf-8")
+    notes = version_notes.read_text(encoding="utf-8")
     substitutions = {
         "{{VERSION}}": version,
         "{{WINDOWS_ASSET}}": names[0],
@@ -84,6 +91,8 @@ def prepare_release(
     for placeholder, value in substitutions.items():
         notes = notes.replace(placeholder, value)
 
+    if "{{" in notes or "}}" in notes:
+        raise ValueError(f"Unresolved release-note placeholder in {version_notes}")
     if not all(name in notes for name in ("Mint", "Nanally", "Baicang")):
         notes = notes.rstrip() + "\n\n" + CHARACTER_NOTE
     if "SHA256SUMS.txt" not in notes:
@@ -113,7 +122,7 @@ def main() -> int:
     print("Validated release assets:")
     for asset in assets:
         print(f" - {asset.name}")
-    print(f"Prepared curated release notes: {args.notes_output}")
+    print(f"Prepared curated release notes: {args.notes_dir / f'v{args.version}.md'}")
     return 0
 
 
